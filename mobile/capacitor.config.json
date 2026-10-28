@@ -1,0 +1,29 @@
+{
+  "appId": "br.com.r2shospedagem.portal",
+  "appName": "Portal R2S",
+  "webDir": "../",
+  "bundledWebRuntime": false,
+  "backgroundColor": "#292929",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#292929"
+  },
+  "ios": {
+    "contentInset": "always",
+    "backgroundColor": "#292929"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#292929",
+      "androidScaleType": "CENTER_CROP",
+      "showSpinner": false
+    },
+    "Camera": {
+      "androidxExifInterfaceVersion": "1.3.6"
+    }
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

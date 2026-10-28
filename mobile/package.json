@@ -1,0 +1,27 @@
+{
+  "name": "portal-r2s-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Empacotamento do Portal R2S para Android e iOS",
+  "scripts": {
+    "preparar": "cap sync",
+    "android:abrir": "cap open android",
+    "android:rodar": "cap run android",
+    "ios:abrir": "cap open ios",
+    "ios:rodar": "cap run ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/camera": "^6.0.2",
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/geolocation": "^6.0.1",
+    "@capacitor/ios": "^6.1.2",
+    "@capacitor/network": "^6.0.2",
+    "@capacitor/preferences": "^6.0.2",
+    "@capacitor/splash-screen": "^6.0.2",
+    "@capacitor/status-bar": "^6.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}

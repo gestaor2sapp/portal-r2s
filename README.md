@@ -1,0 +1,206 @@
+# Portal R2S Hospedagem
+
+Controle de ocupação, medição quinzenal, limpeza, avarias e insumos
+da **R2S Hospedagem, Soluções Logísticas**.
+
+Um portal de gestão no computador e um app para a equipe de campo no
+celular, no mesmo endereço e sobre o mesmo banco de dados.
+
+---
+
+## Em que pé está
+
+| Parte | Situação |
+|---|---|
+| Telas do portal | Prontas e ligadas ao banco |
+| App da equipe (operador e limpeza) | Pronto e ligado ao banco |
+| Login, senha e recuperação | Prontos |
+| Cadastros, com todos os campos | Prontos |
+| Estrutura do banco, 27 tabelas | Pronta, falta rodar no Supabase |
+| Regras de acesso por perfil | Prontas, dentro do banco |
+| Instalação no celular | Pronta |
+| Tamanho de abertura no computador | 80%, ajustável no menu do perfil |
+| Fila para internet ruim | Pronta |
+| Android e iOS nas lojas | Preparado, ver `mobile/LEIA-ME.md` |
+
+O portal **começa vazio**, de propósito: o que aparece na tela é o que
+foi cadastrado. Não há dado de exemplo em lugar nenhum.
+
+---
+
+## Como está organizado
+
+```
+portal-r2s/
+├── index.html                 a página que abre
+├── manifest.webmanifest       deixa instalar o app no celular
+├── sw.js                      faz o app abrir com sinal ruim
+├── app/
+│   ├── config.js              O ÚNICO ARQUIVO QUE VOCÊ EDITA
+│   ├── estilo.css             aparência
+│   ├── marca.js               a logomarca, embutida
+│   ├── nucleo.js              banco, sessão e fila de envio
+│   ├── modelo.js              os campos de cada cadastro
+│   ├── ui.js                  botões, janelas e formulários
+│   ├── dados.js               leitura e gravação
+│   ├── entrada.js             login e criação de acesso
+│   ├── cadastros.js           cadastros e montador de apartamento
+│   ├── portal-operacao.js     visão, quadro, entrada e saída, limpeza
+│   ├── portal-gestao.js       avarias, insumos, medição, registro
+│   ├── app-campo.js           o app do celular
+│   └── principal.js           navegação e eventos
+├── banco/
+│   ├── 01-estrutura.sql       27 tabelas, 405 campos
+│   ├── 02-acessos.sql         quem pode ver e fazer o quê
+│   └── 03-dados-iniciais.sql  checklist e catálogo de insumos
+├── icones/                    ícones do app
+└── mobile/                    empacotamento para Android e iOS
+```
+
+---
+
+## Passo 1 — Colocar no ar
+
+O repositório já está no GitHub. Em **Settings › Pages**, a origem é
+**Deploy from a branch**, ramo `main`, pasta `/ (root)`.
+
+Endereço: `https://gestaor2sapp.github.io/portal-r2s/`
+
+Para usar o domínio próprio, crie um arquivo `CNAME` na raiz com o
+endereço (por exemplo `portal.r2shospedagem.com.br`) e aponte o DNS:
+
+| Tipo | Nome | Valor |
+|---|---|---|
+| CNAME | portal | gestaor2sapp.github.io |
+
+Só crie esse arquivo **depois** de configurar o DNS: antes disso ele
+derruba o site.
+
+---
+
+## Passo 2 — Ligar o banco de dados
+
+O GitHub Pages serve arquivos e não guarda dado nenhum. Quem guarda, e
+quem faz o celular da faxineira e o computador do escritório
+conversarem, é o Supabase.
+
+O `app/config.js` **já está preenchido** com o projeto
+`ptaggwkeuwelglkyrnjy`. Falta criar as tabelas dentro dele:
+
+1. Abra o projeto em `supabase.com` e vá no **SQL Editor**.
+2. Rode, nesta ordem, um de cada vez, esperando terminar:
+   - `banco/01-estrutura.sql`
+   - `banco/02-acessos.sql`
+   - `banco/03-dados-iniciais.sql`
+
+Se um dia o projeto do Supabase mudar, o que se troca são as duas
+primeiras linhas de `app/config.js`: a *Project URL* e a *anon public*,
+as duas em **Settings › API**.
+
+> A chave anônima pode ficar no código: ela só funciona dentro das
+> regras de acesso que o `02-acessos.sql` criou. O que **nunca** pode
+> aparecer aqui é a chave de serviço (*service_role*).
+
+> O aviso do Supabase sobre "Automatically expose new tables" não é
+> problema aqui: o `02-acessos.sql` liga o controle de acesso em todas
+> as tabelas, uma por uma. Tabela exposta sem regra é que seria.
+
+---
+
+## Passo 3 — O primeiro acesso
+
+1. Abra o portal e clique em **Criar meu acesso**. Cadastre o e-mail do
+   Leonardo com uma senha. O perfil nasce trancado, de propósito.
+2. Volte ao **SQL Editor** do Supabase e rode **uma vez**:
+
+```sql
+select tornar_master('leonardo@r2shospedagem.com.br');
+```
+
+3. Recarregue o portal. Ele entra como master.
+
+Daí em diante, cada pessoa da equipe cria o próprio acesso na mesma
+tela, e o master libera em **Cadastros › Equipe e acessos**, onde
+define o papel, a unidade e o horário do app.
+
+A função `tornar_master` se recusa a rodar depois que já existe um
+master, para ninguém se promover sozinho.
+
+---
+
+## Passo 4 — Os cadastros, nesta ordem
+
+A tela de cadastros mostra os passos. A ordem importa porque cada um
+alimenta o seguinte:
+
+1. **Empresas** — quem contrata e recebe o boletim
+2. **Centros de custo** — a obra dentro de cada empresa
+3. **Contratos** — tarifa e regras da diária (só o master vê)
+4. **Unidades** — o alojamento; use **Montar apartamento** para criar
+   apartamento, quartos e leitos de uma vez
+5. **Insumos** — produtos de limpeza, descartáveis e EPI
+6. **Checklist da limpeza** — o roteiro que aparece no celular
+7. **Equipe e acessos** — papel, unidade e horário de cada pessoa
+
+---
+
+## Passo 5 — Instalar no celular da equipe
+
+1. Abrir o endereço no Chrome (Android) ou Safari (iPhone).
+2. Menu do navegador › **Adicionar à tela inicial**.
+3. Vira ícone, abre em tela cheia, sem barra de navegador.
+
+Funciona com sinal ruim: o app abre guardado no aparelho e o que for
+registrado entra numa fila que sobe quando a conexão volta.
+
+Para gerar aplicativos de loja, veja `mobile/LEIA-ME.md`.
+
+---
+
+## O tamanho da tela
+
+O navegador não deixa a página mexer no zoom dele, então o portal se
+desenha menor por conta própria. Abre em **80%**, que é o padrão
+definido em `app/config.js` (`escalaPadrao`), e cada pessoa pode mudar
+para 90% ou 100% no menu do próprio perfil, no canto de baixo. A
+escolha fica guardada naquele computador.
+
+No celular isso não se aplica: o app sempre abre em tamanho cheio.
+
+---
+
+## As três regras que moram no banco, não na tela
+
+**Valores só para o master.** As tabelas com dinheiro (`contratos`,
+`medicoes`, `medicao_itens`) só abrem para quem tem papel `master` ou
+a marca *vê valores*. Quem não tem enxerga as visões `vw_contratos`,
+`vw_medicoes`, `vw_avarias` e `vw_insumos`, que são as mesmas coisas
+sem as colunas de valor. Esconder botão na tela não seria segurança:
+quem soubesse montar o endereço veria tudo.
+
+**Horário da limpeza.** Cada perfil de camareira tem `hora_inicio`,
+`hora_fim` e `dias_semana`. A função `no_expediente()` do banco recusa
+o registro fora da janela, mesmo que alguém mude o relógio do celular,
+e grava a tentativa em `registro_atividades`.
+
+**Nada se apaga.** Cadastro desativado some das listas mas continua no
+banco, e o registro de atividades não aceita alteração nem exclusão,
+nem do master.
+
+---
+
+## Antes de rodar com dado de verdade
+
+- [ ] Fechar com o Leonardo: cobrança por leito ou por quarto
+- [ ] Fechar a regra da diária: pernoite, no-show, cama guardada na folga
+- [ ] Definir se a empresa contratante acessa o portal
+- [ ] Carregar unidades, empresas, centros de custo e tarifas reais
+- [ ] Preencher latitude e longitude das unidades, para a conferência
+      de chegada da equipe funcionar
+- [ ] Definir o prazo de guarda das fotos e escrever a política de dados
+- [ ] Rodar uma quinzena em paralelo com a planilha atual
+- [ ] Definir quem dá suporte, e em que horário
+
+---
+
+Projeto tocado por Ezequiel Rodrigues para a R2S Hospedagem.

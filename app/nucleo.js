@@ -1,0 +1,600 @@
+/* ============================================================
+   PORTAL R2S HOSPEDAGEM — NÚCLEO
+   Conversa com o banco, guarda a sessão e segura os registros
+   quando a internet cai. Nada de dado fixo mora aqui.
+   ============================================================ */
+'use strict';
+
+const CFG = window.R2S || {};
+
+/* ------------------------------------------------- utilidades */
+
+function esc(v) {
+  if (v === null || v === undefined) return '';
+  return String(v).replace(/[&<>"']/g, (c) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+  ));
+}
+function $(s, raiz) { return (raiz || document).querySelector(s); }
+function $$(s, raiz) { return Array.from((raiz || document).querySelectorAll(s)); }
+
+function p2(n) { return String(n).padStart(2, '0'); }
+
+/* Datas: o banco fala ISO, a tela fala brasileiro. */
+function hoje() { const d = new Date(); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
+function dataBR(iso) {
+  if (!iso) return '';
+  const s = String(iso).slice(0, 10).split('-');
+  return s.length === 3 ? s[2] + '/' + s[1] + '/' + s[0] : '';
+}
+function dataCurta(iso) {
+  if (!iso) return '';
+  const s = String(iso).slice(0, 10).split('-');
+  return s.length === 3 ? s[2] + '/' + s[1] : '';
+}
+function horaBR(iso) { return iso ? String(iso).slice(11, 16) : ''; }
+function dataHoraBR(iso) { return iso ? dataBR(iso) + ' ' + horaBR(iso) : ''; }
+function agoraISO() { return new Date().toISOString(); }
+function horaAgora() { const d = new Date(); return p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+const SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+  'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+function porExtenso(iso) {
+  const d = iso ? new Date(String(iso).slice(0, 10) + 'T12:00:00') : new Date();
+  return SEMANA[d.getDay()] + ', ' + d.getDate() + ' de ' + MESES[d.getMonth()];
+}
+function diasEntre(a, b) {
+  if (!a || !b) return 0;
+  const d1 = new Date(String(a).slice(0, 10) + 'T12:00:00');
+  const d2 = new Date(String(b).slice(0, 10) + 'T12:00:00');
+  return Math.round((d2 - d1) / 86400000);
+}
+function somaDias(iso, n) {
+  const d = new Date(String(iso).slice(0, 10) + 'T12:00:00');
+  d.setDate(d.getDate() + n);
+  return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+}
+function minutosDe(hhmm) {
+  if (!hhmm) return 0;
+  const p = String(hhmm).split(':');
+  return Number(p[0]) * 60 + Number(p[1] || 0);
+}
+
+/* Dinheiro e números */
+function brl(v) {
+  const n = Number(v || 0);
+  return 'R$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function num(v, casas) {
+  const n = Number(v || 0);
+  return n.toLocaleString('pt-BR', { minimumFractionDigits: casas || 0, maximumFractionDigits: casas === undefined ? 2 : casas });
+}
+
+/* Tipo de cama por extenso. Campo em branco não derruba a tela. */
+const CAMAS = {
+  solteiro: 'solteiro', casal: 'casal',
+  beliche_alto: 'beliche de cima', beliche_baixo: 'beliche de baixo',
+};
+function tipoDeCama(leito) {
+  const t = leito && leito.tipo;
+  if (!t) return 'sem tipo definido';
+  return CAMAS[t] || String(t).replace(/_/g, ' ');
+}
+
+/* Plural sem gambiarra: "1 bloqueado", "2 bloqueados". */
+function plural(n, um, muitos) {
+  return n + ' ' + (n === 1 ? um : muitos);
+}
+
+/* Documentos */
+function soDigitos(v) { return String(v || '').replace(/\D/g, ''); }
+function fmtCPF(v) {
+  const d = soDigitos(v);
+  if (d.length !== 11) return v || '';
+  return d.slice(0, 3) + '.' + d.slice(3, 6) + '.' + d.slice(6, 9) + '-' + d.slice(9);
+}
+function fmtCNPJ(v) {
+  const d = soDigitos(v);
+  if (d.length !== 14) return v || '';
+  return d.slice(0, 2) + '.' + d.slice(2, 5) + '.' + d.slice(5, 8) + '/' + d.slice(8, 12) + '-' + d.slice(12);
+}
+function fmtTelefone(v) {
+  const d = soDigitos(v);
+  if (d.length === 11) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+  if (d.length === 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
+  return v || '';
+}
+function fmtCEP(v) {
+  const d = soDigitos(v);
+  return d.length === 8 ? d.slice(0, 5) + '-' + d.slice(5) : (v || '');
+}
+function validaCPF(v) {
+  const c = soDigitos(v);
+  if (c.length !== 11 || /^(\d)\1{10}$/.test(c)) return false;
+  let s = 0;
+  for (let i = 0; i < 9; i++) s += Number(c[i]) * (10 - i);
+  let d1 = (s * 10) % 11; if (d1 === 10) d1 = 0;
+  if (d1 !== Number(c[9])) return false;
+  s = 0;
+  for (let i = 0; i < 10; i++) s += Number(c[i]) * (11 - i);
+  let d2 = (s * 10) % 11; if (d2 === 10) d2 = 0;
+  return d2 === Number(c[10]);
+}
+function validaCNPJ(v) {
+  const c = soDigitos(v);
+  if (c.length !== 14 || /^(\d)\1{13}$/.test(c)) return false;
+  const calc = (base) => {
+    let peso = base.length - 7, soma = 0;
+    for (let i = 0; i < base.length; i++) {
+      soma += Number(base[i]) * peso--;
+      if (peso < 2) peso = 9;
+    }
+    const r = soma % 11;
+    return r < 2 ? 0 : 11 - r;
+  };
+  return calc(c.slice(0, 12)) === Number(c[12]) && calc(c.slice(0, 13)) === Number(c[13]);
+}
+function validaEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v || '').trim()); }
+
+function uuidLocal() {
+  if (crypto && crypto.randomUUID) return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = Math.random() * 16 | 0;
+    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+  });
+}
+
+/* ============================================================
+   BANCO — chamadas ao Supabase
+   ============================================================ */
+
+const Banco = {
+  configurado() { return !!(CFG.url && CFG.chave); },
+
+  cabecalhos(comToken) {
+    const h = { apikey: CFG.chave, 'Content-Type': 'application/json' };
+    const t = Sessao.token();
+    h.Authorization = 'Bearer ' + (comToken === false ? CFG.chave : (t || CFG.chave));
+    return h;
+  },
+
+  async chamar(caminho, opcoes) {
+    if (!this.configurado()) throw new ErroR2S('semConfig', 'O portal ainda não foi ligado ao banco de dados.');
+    const o = opcoes || {};
+    let resposta;
+    try {
+      resposta = await fetch(CFG.url + caminho, {
+        method: o.metodo || 'GET',
+        headers: Object.assign(this.cabecalhos(), o.cabecalhos || {}),
+        body: o.corpo === undefined ? undefined : JSON.stringify(o.corpo),
+      });
+    } catch (e) {
+      throw new ErroR2S('semRede', 'Sem conexão com a internet.');
+    }
+
+    if (resposta.status === 401 && !o.jaRenovou) {
+      const ok = await Sessao.renovar();
+      if (ok) return this.chamar(caminho, Object.assign({}, o, { jaRenovou: true }));
+      Sessao.limpar();
+      throw new ErroR2S('semSessao', 'A sua sessão expirou. Entre de novo.');
+    }
+
+    const texto = await resposta.text();
+    let corpo = null;
+    if (texto) { try { corpo = JSON.parse(texto); } catch (e) { corpo = texto; } }
+
+    if (!resposta.ok) {
+      throw new ErroR2S(
+        (corpo && corpo.code) || String(resposta.status),
+        traduzErro(corpo, resposta.status),
+        corpo
+      );
+    }
+    return corpo;
+  },
+
+  /* ---------------- tabelas ---------------- */
+
+  async listar(tabela, filtros) {
+    const q = montarConsulta(filtros);
+    return (await this.chamar('/rest/v1/' + tabela + q)) || [];
+  },
+
+  async um(tabela, id) {
+    const r = await this.listar(tabela, { id: 'eq.' + id, limite: 1 });
+    return r[0] || null;
+  },
+
+  async inserir(tabela, registro) {
+    const r = await this.chamar('/rest/v1/' + tabela, {
+      metodo: 'POST',
+      corpo: registro,
+      cabecalhos: { Prefer: 'return=representation' },
+    });
+    return Array.isArray(r) ? r[0] : r;
+  },
+
+  async atualizar(tabela, id, campos) {
+    const r = await this.chamar('/rest/v1/' + tabela + '?id=eq.' + encodeURIComponent(id), {
+      metodo: 'PATCH',
+      corpo: campos,
+      cabecalhos: { Prefer: 'return=representation' },
+    });
+    return Array.isArray(r) ? r[0] : r;
+  },
+
+  async apagar(tabela, id) {
+    return this.chamar('/rest/v1/' + tabela + '?id=eq.' + encodeURIComponent(id), { metodo: 'DELETE' });
+  },
+
+  async funcao(nome, argumentos) {
+    return this.chamar('/rest/v1/rpc/' + nome, { metodo: 'POST', corpo: argumentos || {} });
+  },
+
+  /* ---------------- autenticação ---------------- */
+
+  async autenticar(caminho, corpo, comToken) {
+    let resposta;
+    try {
+      resposta = await fetch(CFG.url + '/auth/v1/' + caminho, {
+        method: 'POST',
+        headers: comToken
+          ? { apikey: CFG.chave, 'Content-Type': 'application/json', Authorization: 'Bearer ' + Sessao.token() }
+          : { apikey: CFG.chave, 'Content-Type': 'application/json' },
+        body: JSON.stringify(corpo || {}),
+      });
+    } catch (e) {
+      throw new ErroR2S('semRede', 'Sem conexão com a internet.');
+    }
+    const texto = await resposta.text();
+    let r = null;
+    if (texto) { try { r = JSON.parse(texto); } catch (e) { r = texto; } }
+    if (!resposta.ok) throw new ErroR2S((r && r.error_code) || String(resposta.status), traduzErro(r, resposta.status), r);
+    return r;
+  },
+
+  /* ---------------- fotos ---------------- */
+
+  /* Sobe a foto e devolve o CAMINHO, não um endereço aberto.
+     Os baldes são fechados: ver a foto exige assinatura.        */
+  async subirFoto(balde, caminho, arquivo) {
+    let resposta;
+    try {
+      resposta = await fetch(CFG.url + '/storage/v1/object/' + balde + '/' + caminho, {
+        method: 'POST',
+        headers: {
+          apikey: CFG.chave,
+          Authorization: 'Bearer ' + Sessao.token(),
+          'Content-Type': arquivo.type || 'image/jpeg',
+          'x-upsert': 'true',
+        },
+        body: arquivo,
+      });
+    } catch (e) {
+      throw new ErroR2S('semRede', 'Sem conexão para enviar a foto.');
+    }
+    if (!resposta.ok) {
+      const c = await resposta.json().catch(() => null);
+      throw new ErroR2S('foto', traduzErro(c, resposta.status) || 'Não consegui enviar a foto.');
+    }
+    return balde + '/' + caminho;
+  },
+
+  /* Endereços assinados, em lote, válidos por uma hora. */
+  async assinarLote(balde, caminhos) {
+    const r = await this.chamar('/storage/v1/object/sign/' + balde, {
+      metodo: 'POST',
+      corpo: { paths: caminhos, expiresIn: 3600 },
+    });
+    const saida = {};
+    (r || []).forEach((x) => {
+      if (x && x.signedURL) saida[balde + '/' + x.path] = CFG.url + '/storage/v1' + x.signedURL;
+    });
+    return saida;
+  },
+};
+
+/* ============================================================
+   FOTOS — mostra o que está em balde fechado
+   Pede o endereço assinado em lote e avisa a tela quando chega.
+   ============================================================ */
+
+const PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAO7v7////yH5BAEAAAEALAAAAAABAAEAAAICTAEAOw==';
+
+const Fotos = {
+  cache: {},        // caminho -> { url, expira }
+  fila: {},         // balde -> Set de caminhos
+  agendado: null,
+
+  url(caminho) {
+    if (!caminho) return PIXEL;
+    if (/^https?:/i.test(caminho)) return caminho;    // endereço já aberto
+    const c = this.cache[caminho];
+    if (c && c.expira > Date.now()) return c.url;
+    this.pedir(caminho);
+    return PIXEL;
+  },
+
+  pedir(caminho) {
+    const corte = caminho.indexOf('/');
+    if (corte < 1) return;
+    const balde = caminho.slice(0, corte);
+    (this.fila[balde] = this.fila[balde] || new Set()).add(caminho.slice(corte + 1));
+    if (this.agendado) return;
+    this.agendado = setTimeout(() => { this.resolver(); }, 60);
+  },
+
+  async resolver() {
+    this.agendado = null;
+    const baldes = Object.keys(this.fila);
+    if (!baldes.length) return;
+    let achou = false;
+    for (const balde of baldes) {
+      const caminhos = Array.from(this.fila[balde]);
+      delete this.fila[balde];
+      try {
+        const mapa = await Banco.assinarLote(balde, caminhos);
+        Object.keys(mapa).forEach((k) => {
+          this.cache[k] = { url: mapa[k], expira: Date.now() + 3300000 };
+          achou = true;
+        });
+      } catch (e) { /* sem foto é melhor que tela quebrada */ }
+    }
+    if (achou && typeof desenhar === 'function') desenhar();
+  },
+};
+
+function montarConsulta(filtros) {
+  const f = Object.assign({}, filtros || {});
+  const partes = [];
+  partes.push('select=' + (f.select || '*'));
+  delete f.select;
+  if (f.ordem) { partes.push('order=' + f.ordem); delete f.ordem; }
+  if (f.limite) { partes.push('limit=' + f.limite); delete f.limite; }
+  Object.keys(f).forEach((k) => {
+    if (f[k] !== undefined && f[k] !== null) partes.push(encodeURIComponent(k) + '=' + encodeURIComponent(f[k]));
+  });
+  return '?' + partes.join('&');
+}
+
+/* Erros em português, não em jargão de banco. */
+function ErroR2S(codigo, mensagem, bruto) {
+  this.codigo = codigo; this.mensagem = mensagem; this.bruto = bruto;
+  this.message = mensagem;
+}
+ErroR2S.prototype = Object.create(Error.prototype);
+
+function traduzErro(corpo, status) {
+  const m = (corpo && (corpo.message || corpo.msg || corpo.error_description || corpo.error)) || '';
+  const t = String(m).toLowerCase();
+
+  if (t.includes('invalid login credentials')) return 'E-mail ou senha incorretos.';
+  if (t.includes('email not confirmed')) return 'Este e-mail ainda não foi confirmado. Procure a mensagem na caixa de entrada.';
+  if (t.includes('user already registered')) return 'Já existe uma conta com este e-mail.';
+  if (t.includes('password should be at least')) return 'A senha precisa ter pelo menos 6 caracteres.';
+  if (t.includes('duplicate key') || (corpo && corpo.code === '23505')) {
+    if (t.includes('cnpj')) return 'Já existe um cadastro com este CNPJ.';
+    if (t.includes('cpf')) return 'Já existe um cadastro com este CPF.';
+    if (t.includes('codigo')) return 'Já existe um centro de custo com este código nesta empresa.';
+    if (t.includes('numero')) return 'Já existe um registro com este número.';
+    return 'Este registro já existe.';
+  }
+  if (corpo && corpo.code === '23503') return 'Não dá para fazer isso: há outros registros ligados a este.';
+  if (corpo && corpo.code === '23502') return 'Falta preencher um campo obrigatório.';
+  if (corpo && corpo.code === '42501') return 'O seu perfil não tem permissão para isso.';
+  if (t.includes('row-level security') || t.includes('violates row-level')) {
+    return 'O seu perfil não tem permissão para isso. Se for a equipe de limpeza, confira o horário.';
+  }
+  if (t.includes('fora do expediente') || t.includes('expediente')) {
+    return 'O app da limpeza só funciona dentro do horário de trabalho. A tentativa ficou registrada.';
+  }
+  if (status === 401 || status === 403) return 'O seu perfil não tem permissão para isso.';
+  if (status === 404) return 'Não encontrei esse registro.';
+  if (status >= 500) return 'O banco de dados não respondeu. Tente de novo em instantes.';
+  return m || 'Alguma coisa deu errado. Tente de novo.';
+}
+
+/* ============================================================
+   ESCALA — com que tamanho o portal abre no computador
+   O navegador não deixa a página mexer no zoom dele, então o
+   portal desenha menor por conta própria. O ajuste fica
+   guardado neste aparelho.
+   ============================================================ */
+
+const Escala = {
+  chave: 'r2s.escala',
+  opcoes: [80, 90, 100],
+
+  ler() {
+    try {
+      const v = Number(localStorage.getItem(this.chave));
+      if (v >= 70 && v <= 120) return v;
+    } catch (e) { /* aba anônima */ }
+    const padrao = Number(CFG.escalaPadrao);
+    return padrao >= 70 && padrao <= 120 ? padrao : 100;
+  },
+
+  aplicar(v) {
+    if (v) { try { localStorage.setItem(this.chave, String(v)); } catch (e) { /* nada */ } }
+    const atual = v || this.ler();
+    document.documentElement.style.setProperty('--escala', (atual / 100).toFixed(2));
+    return atual;
+  },
+};
+
+/* ============================================================
+   SESSÃO — quem está logado
+   ============================================================ */
+
+const CHAVE_SESSAO = 'r2s.sessao';
+
+const Sessao = {
+  atual: null,
+  perfil: null,
+
+  token() { return this.atual && this.atual.access_token; },
+
+  guardar(s) {
+    this.atual = s;
+    try { localStorage.setItem(CHAVE_SESSAO, JSON.stringify(s)); } catch (e) { /* aba anônima */ }
+  },
+
+  retomar() {
+    try {
+      const bruto = localStorage.getItem(CHAVE_SESSAO);
+      if (bruto) this.atual = JSON.parse(bruto);
+    } catch (e) { this.atual = null; }
+    return this.atual;
+  },
+
+  limpar() {
+    this.atual = null; this.perfil = null;
+    try { localStorage.removeItem(CHAVE_SESSAO); } catch (e) { /* nada */ }
+  },
+
+  expirando() {
+    if (!this.atual || !this.atual.expires_at) return true;
+    return (this.atual.expires_at * 1000) - Date.now() < 120000;
+  },
+
+  async entrar(email, senha) {
+    const s = await Banco.autenticar('token?grant_type=password', {
+      email: String(email || '').trim().toLowerCase(),
+      password: senha,
+    });
+    this.guardar(s);
+    return s;
+  },
+
+  async criarConta(email, senha, nome) {
+    return Banco.autenticar('signup', {
+      email: String(email || '').trim().toLowerCase(),
+      password: senha,
+      data: { nome: nome },
+    });
+  },
+
+  async recuperar(email) {
+    return Banco.autenticar('recover', { email: String(email || '').trim().toLowerCase() });
+  },
+
+  async trocarSenha(nova) {
+    const r = await fetch(CFG.url + '/auth/v1/user', {
+      method: 'PUT',
+      headers: { apikey: CFG.chave, 'Content-Type': 'application/json', Authorization: 'Bearer ' + this.token() },
+      body: JSON.stringify({ password: nova }),
+    });
+    if (!r.ok) {
+      const c = await r.json().catch(() => null);
+      throw new ErroR2S('senha', traduzErro(c, r.status), c);
+    }
+    return true;
+  },
+
+  async renovar() {
+    if (!this.atual || !this.atual.refresh_token) return false;
+    try {
+      const s = await Banco.autenticar('token?grant_type=refresh_token', { refresh_token: this.atual.refresh_token });
+      this.guardar(s);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  },
+
+  async sair() {
+    try { await Banco.autenticar('logout', {}, true); } catch (e) { /* já era */ }
+    this.limpar();
+  },
+
+  async carregarPerfil() {
+    const u = this.atual && this.atual.user;
+    if (!u) return null;
+    const linhas = await Banco.listar('perfis', { id: 'eq.' + u.id, limite: 1 });
+    this.perfil = linhas[0] || null;
+    if (this.perfil) {
+      this.perfil.email = this.perfil.email || u.email;
+      Banco.funcao('marcar_acesso').catch(() => {});
+    }
+    return this.perfil;
+  },
+
+  /* atalhos de papel */
+  papel() { return this.perfil ? this.perfil.papel : null; },
+  eMaster() { return this.papel() === 'master'; },
+  veValores() { return !!(this.perfil && (this.perfil.pode_ver_valores || this.perfil.papel === 'master')); },
+  eGestao() { return ['master', 'administrativo'].includes(this.papel()); },
+  eCampo() { return ['operador', 'camareira', 'manutencao'].includes(this.papel()); },
+  nome() { return this.perfil ? (this.perfil.apelido || this.perfil.nome) : ''; },
+
+  /* A trava de horário. O banco recusa de qualquer jeito; aqui é
+     só para a pessoa entender o motivo antes de tentar.          */
+  temTrava() { return !!(this.perfil && this.perfil.hora_inicio && this.perfil.hora_fim); },
+  noExpediente() {
+    if (!this.temTrava()) return true;
+    const p = this.perfil;
+    const d = new Date();
+    const dias = p.dias_semana || [1, 2, 3, 4, 5, 6];
+    if (!dias.includes(d.getDay())) return false;
+    const m = d.getHours() * 60 + d.getMinutes();
+    return m >= minutosDe(p.hora_inicio) && m < minutosDe(p.hora_fim);
+  },
+  janela() {
+    const p = this.perfil || {};
+    return String(p.hora_inicio || '').slice(0, 5) + ' às ' + String(p.hora_fim || '').slice(0, 5);
+  },
+};
+
+/* ============================================================
+   FILA — internet ruim não pode perder registro
+   ============================================================ */
+
+const CHAVE_FILA = 'r2s.fila';
+
+const Fila = {
+  ler() {
+    try { return JSON.parse(localStorage.getItem(CHAVE_FILA) || '[]'); } catch (e) { return []; }
+  },
+  gravar(f) {
+    try { localStorage.setItem(CHAVE_FILA, JSON.stringify(f)); } catch (e) { /* nada */ }
+  },
+  juntar(operacao) {
+    const f = this.ler();
+    f.push(Object.assign({ fid: uuidLocal(), em: agoraISO() }, operacao));
+    this.gravar(f);
+    return f.length;
+  },
+  pendentes() { return this.ler().length; },
+
+  async enviar() {
+    if (!navigator.onLine || !Banco.configurado() || !Sessao.token()) return { enviados: 0, restam: this.pendentes() };
+    let f = this.ler();
+    let enviados = 0;
+    while (f.length) {
+      const op = f[0];
+      try {
+        if (op.tipo === 'inserir') await Banco.inserir(op.tabela, op.dados);
+        else if (op.tipo === 'atualizar') await Banco.atualizar(op.tabela, op.id, op.dados);
+        else if (op.tipo === 'funcao') await Banco.funcao(op.nome, op.dados);
+        f.shift(); enviados++;
+        this.gravar(f);
+      } catch (e) {
+        if (e.codigo === 'semRede') break;
+        /* Erro permanente (regra do banco): tira da fila e avisa. */
+        f.shift(); this.gravar(f);
+        if (typeof avisar === 'function') avisar('Um registro não foi aceito', e.mensagem, 'erro');
+      }
+      f = this.ler();
+    }
+    return { enviados: enviados, restam: f.length };
+  },
+};
+
+window.addEventListener('online', () => {
+  Fila.enviar().then((r) => {
+    if (r.enviados && typeof avisar === 'function') {
+      avisar('Conexão de volta', r.enviados + (r.enviados > 1 ? ' registros enviados.' : ' registro enviado.'), 'ok');
+      if (typeof recarregar === 'function') recarregar();
+    }
+  });
+});
