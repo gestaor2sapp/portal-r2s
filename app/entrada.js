@@ -60,9 +60,11 @@ const Entrada = {
       + '<h1>Entrar</h1>'
       + '<p class="portasub">Portal de gestão e app da equipe.</p>'
       + this.caixaErro()
-      + '<label for="e_email">E-mail</label>'
-      + '<input id="e_email" type="email" inputmode="email" autocomplete="username" '
-      + 'value="' + esc(this.email) + '" placeholder="voce@empresa.com.br" required>'
+      + '<label for="e_email">E-mail ou usuário</label>'
+      + '<input id="e_email" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" '
+      + 'autocomplete="username" value="' + esc(this.email) + '" '
+      + 'placeholder="voce@empresa.com.br" required>'
+      + '<small class="portadica">A equipe de campo entra com o usuário que o administrador criou, sem arroba.</small>'
       + '<label for="e_senha">Senha</label>'
       + '<input id="e_senha" type="password" autocomplete="current-password" required>'
       + '<button class="b pri lg" type="submit"' + (this.ocupado ? ' disabled' : '') + '>'
@@ -82,6 +84,7 @@ const Entrada = {
       + '<input id="c_nome" type="text" autocomplete="name" value="' + esc(this.nome) + '" required>'
       + '<label for="c_email">E-mail</label>'
       + '<input id="c_email" type="email" inputmode="email" autocomplete="username" value="' + esc(this.email) + '" required>'
+      + '<small class="portadica">Se você é da equipe de campo e não tem e-mail, peça o acesso ao administrador.</small>'
       + '<label for="c_senha">Senha</label>'
       + '<input id="c_senha" type="password" autocomplete="new-password" minlength="6" required>'
       + '<small class="portadica">Pelo menos 6 caracteres.</small>'
@@ -100,6 +103,7 @@ const Entrada = {
       + this.caixaErro()
       + '<label for="r_email">E-mail</label>'
       + '<input id="r_email" type="email" inputmode="email" value="' + esc(this.email) + '" required>'
+      + '<small class="portadica">Precisa ser um e-mail de verdade. Quem entra por usuário pede a senha nova ao administrador.</small>'
       + '<button class="b pri lg" type="submit"' + (this.ocupado ? ' disabled' : '') + '>'
       + (this.ocupado ? 'Enviando…' : 'Enviar o link') + '</button>'
       + '<div class="portalinks"><button type="button" class="lnk" data-a="modo" data-v="entrar">'
@@ -120,6 +124,7 @@ const Entrada = {
       + '<h1>Acesso em análise</h1>'
       + '<p class="portasub">Olá' + (p && p.nome ? ', ' + esc(p.nome.split(' ')[0]) : '') + '. '
       + 'A sua conta foi criada. Falta o administrador liberar e dizer o que você pode fazer no sistema.</p>'
+      + (p && p.email ? '<p class="portasub">Você entra com: <b>' + esc(comoEntra(p.email)) + '</b></p>' : '')
       + '<button class="b lg" data-a="recarregarperfil">' + ic('sync', 17) + 'Já liberaram, conferir</button>'
       + '<div class="portalinks"><button class="lnk" data-a="sair">Sair</button></div></div>';
   },
@@ -225,6 +230,10 @@ const Entrada = {
     const email = $('#r_email').value.trim();
     this.erro = null;
     this.email = email;
+    if (!email.includes('@')) {
+      this.reclamar('Quem entra por usuário não recebe e-mail. Peça ao administrador para definir uma senha nova.');
+      return;
+    }
     if (!validaEmail(email)) { this.reclamar('Este e-mail não parece certo.'); return; }
     this.ocupado = true;
     desenhar();

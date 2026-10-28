@@ -4,7 +4,7 @@
    ============================================================ */
 'use strict';
 
-const Estado = { dentro: false, carregando: true, erroGrave: null };
+const Estado = { dentro: false, carregando: true, erroGrave: null, ultimoErro: null };
 
 /* ------------------------------------------------- navegação */
 
@@ -55,9 +55,38 @@ function desenharNav() {
   return h;
 }
 
+/* ---------------------------------------------- rede de segurança
+   Em produção, um erro numa tela não pode apagar o portal inteiro.
+   Cada tela se desenha dentro de uma rede: se ela cair, o resto
+   continua de pé e a pessoa vê o que fazer.
+   ---------------------------------------------------------------- */
+
+function comRede(nome, montar) {
+  try {
+    return montar();
+  } catch (e) {
+    console.error('Portal R2S — a tela "' + nome + '" travou:', e);
+    Estado.ultimoErro = { tela: nome, texto: (e && e.message) || String(e), em: new Date() };
+    return telaTravada(nome, e);
+  }
+}
+
+function telaTravada(nome, e) {
+  return '<div class="wrap"><section class="card"><div class="cc"><div class="nada">'
+    + ic('alerta', 34, 'var(--vm)', 1.4)
+    + '<b>Essa tela travou</b>'
+    + '<p>O resto do portal continua funcionando. Nada do que você gravou se perdeu.</p>'
+    + '<p class="cap" style="margin-top:4px">Tela: ' + esc(nome) + '. Detalhe: '
+    + esc((e && e.message) || 'desconhecido') + '</p>'
+    + '<div style="display:flex;gap:9px;margin-top:10px;flex-wrap:wrap;justify-content:center">'
+    + '<button class="b" data-a="tela" data-v="visao">Ir para a visão geral</button>'
+    + '<button class="b pri" data-a="recarregarpagina">' + ic('sync', 16) + 'Recarregar o portal</button>'
+    + '</div></div></div></section></div>';
+}
+
 /* --------------------------------------------------- desenho */
 
-function desenhar() {
+function desenharBase() {
   const raiz = $('#raiz');
   if (!raiz) return;
 
@@ -89,7 +118,7 @@ function desenhar() {
   document.body.dataset.modo = soApp ? 'app' : 'portal';
 
   if (soApp) {
-    raiz.innerHTML = telaApp()
+    raiz.innerHTML = comRede('app da equipe', telaApp)
       + (telasPermitidas().length ? '<button class="voltaportal" data-a="tela" data-v="'
         + telasPermitidas()[0].v + '">' + ic('monitor', 16) + 'Portal</button>' : '');
     return;
@@ -106,8 +135,9 @@ function desenhar() {
   const topo = principal ? principal.scrollTop : 0;
   const mesma = desenhar.ultima === Tela.atual;
 
-  raiz.innerHTML = '<nav class="nav" id="nav" aria-label="Menu">' + desenharNav() + '</nav>'
-    + '<main class="main" id="principal">' + (telas[Tela.atual] || telaVisao)() + '</main>';
+  raiz.innerHTML = '<nav class="nav" id="nav" aria-label="Menu">' + comRede('menu', desenharNav) + '</nav>'
+    + '<main class="main" id="principal">'
+    + comRede(Tela.atual, telas[Tela.atual] || telaVisao) + '</main>';
 
   const novo = $('#principal');
   if (novo && mesma) novo.scrollTop = topo;
@@ -213,6 +243,23 @@ const ACOES = {
     return false;
   },
   montar: (v) => { janelaMontar(v); return false; },
+  criaracesso: () => { janelaCriarAcesso(); return false; },
+  salvaracesso: () => { salvarAcesso(); return false; },
+  definirsenha: (v) => { janelaDefinirSenha(v); return false; },
+  salvarsenhade: (v) => { salvarSenhaDe(v); return false; },
+  copiarcredencial: (v) => {
+    const [u, se] = v.split('\u0001');
+    const texto = 'Portal R2S\nEndereço: ' + location.origin + location.pathname
+      + '\nUsuário: ' + u + '\nSenha: ' + se;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(texto)
+        .then(() => avisar('Copiado', 'Cole onde quiser para entregar.', 'ok'))
+        .catch(() => avisar('Não consegui copiar', 'Anote da tela mesmo.', 'atencao'));
+    } else {
+      avisar('Não consegui copiar', 'Anote da tela mesmo.', 'atencao');
+    }
+    return false;
+  },
   montarsalvar: (v) => { montarSalvar(v); return false; },
 
   /* ------- operação ------- */
@@ -310,7 +357,7 @@ const ACOES = {
       + '<div><b style="font-size:17px">' + esc(p.nome) + '</b>'
       + '<small>' + esc(papel ? papel[1] : p.papel) + '</small></div></div>'
       + '<dl class="lpd">'
-      + '<div><dt>E-mail</dt><dd>' + esc(p.email || '') + '</dd></div>'
+      + '<div><dt>Entra com</dt><dd>' + esc(comoEntra(p.email)) + '</dd></div>'
       + '<div><dt>Unidade</dt><dd>' + esc(p.unidade_padrao_id ? Dados.nomeDe('unidades', p.unidade_padrao_id) : 'todas') + '</dd></div>'
       + '<div><dt>Vê valores</dt><dd>' + (Sessao.veValores() ? 'sim' : 'não') + '</dd></div>'
       + (p.hora_inicio ? '<div><dt>Horário do app</dt><dd>' + esc(Sessao.janela()) + '</dd></div>' : '')
@@ -409,6 +456,20 @@ document.addEventListener('input', (ev) => {
   }
   if (el.dataset && el.dataset.tipo) mascarar(el);
   if (el.id === 'm_quartos' || el.id === 'm_leitos') previaMontar();
+  if (el.id === 'ca_usuario') {
+    const limpo = limpaUsuario(el.value);
+    if (el.value !== limpo) {
+      const pos = el.selectionStart - (el.value.length - limpo.length);
+      el.value = limpo;
+      try { el.setSelectionRange(pos, pos); } catch (e) { /* nada */ }
+    }
+    const previa = $('#ca_previa');
+    if (previa) {
+      previa.textContent = limpo.length >= 3
+        ? 'Ela vai digitar: ' + limpo
+        : 'Só letras, números, ponto e traço. É isto que ela digita para entrar.';
+    }
+  }
 });
 
 document.addEventListener('submit', (ev) => {
@@ -429,10 +490,24 @@ window.addEventListener('resize', () => {
   window._rt = setTimeout(() => { if (Estado.dentro) desenhar(); }, 200);
 });
 
-/* Erro inesperado não pode deixar tela branca. */
+/* Nada de erro em silêncio: o que falhar, a pessoa fica sabendo. */
 window.addEventListener('error', (ev) => {
-  if (Estado.dentro && !Estado.erroGrave) {
-    console.error('Portal R2S:', ev.error || ev.message);
+  console.error('Portal R2S:', ev.error || ev.message);
+  if (Estado.dentro && typeof avisar === 'function') {
+    avisar('Alguma coisa não funcionou', 'Se repetir, recarregue o portal.', 'atencao');
+  }
+});
+
+window.addEventListener('unhandledrejection', (ev) => {
+  const e = ev.reason;
+  console.error('Portal R2S, promessa solta:', e);
+  if (!Estado.dentro || typeof avisar !== 'function') return;
+  if (e && e.codigo === 'semRede') {
+    avisar('Sem internet', 'O que você registrar fica guardado e sobe quando a conexão voltar.', 'atencao');
+  } else if (e && e.codigo === 'semSessao') {
+    avisar('A sua sessão expirou', 'Entre de novo.', 'atencao');
+  } else {
+    avisar('Alguma coisa não funcionou', (e && (e.mensagem || e.message)) || 'Tente de novo.', 'erro');
   }
 });
 
@@ -493,6 +568,17 @@ async function partir() {
     }
   }
   await iniciarSessao();
+}
+
+/* Se até o desenho principal cair, ainda assim há o que ver. */
+function desenhar() {
+  try {
+    desenharBase();
+  } catch (e) {
+    console.error('Portal R2S — o desenho principal travou:', e);
+    const raiz = $('#raiz');
+    if (raiz) raiz.innerHTML = telaTravada('portal', e);
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {

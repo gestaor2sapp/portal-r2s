@@ -14,7 +14,9 @@ celular, no mesmo endereço e sobre o mesmo banco de dados.
 |---|---|
 | Telas do portal | Prontas e ligadas ao banco |
 | App da equipe (operador e limpeza) | Pronto e ligado ao banco |
-| Login e senha | Prontos |
+| Login por e-mail ou por usuário | Prontos |
+| Master cria acesso e define senha | Pronto |
+| Rede de segurança contra tela branca | Pronta |
 | Recuperar senha pelo e-mail | Pronta, de ponta a ponta |
 | Cadastros, com todos os campos | Prontos |
 | Estrutura do banco, 27 tabelas | Pronta, falta rodar no Supabase |
@@ -53,7 +55,8 @@ portal-r2s/
 ├── banco/
 │   ├── 01-estrutura.sql       27 tabelas, 405 campos
 │   ├── 02-acessos.sql         quem pode ver e fazer o quê
-│   └── 03-dados-iniciais.sql  checklist e catálogo de insumos
+│   ├── 03-dados-iniciais.sql  checklist e catálogo de insumos
+│   └── 04-equipe.sql          acesso e senha da equipe de campo
 ├── icones/                    ícones do app
 └── mobile/                    empacotamento para Android e iOS
 ```
@@ -93,6 +96,7 @@ O `app/config.js` **já está preenchido** com o projeto
    - `banco/01-estrutura.sql`
    - `banco/02-acessos.sql`
    - `banco/03-dados-iniciais.sql`
+   - `banco/04-equipe.sql`
 
 Se um dia o projeto do Supabase mudar, o que se troca são as duas
 primeiras linhas de `app/config.js`: a *Project URL* e a *anon public*,
@@ -135,6 +139,18 @@ spam. Com uma equipe inteira criando acesso no mesmo dia, trava.
 
 ---
 
+## Passo 2c — Rodar o quarto arquivo do banco
+
+No **SQL Editor**, rode também:
+
+- `banco/04-equipe.sql`
+
+Ele cria duas funções: a que deixa o master definir a senha de
+alguém da equipe, e a que confere se um usuário já existe antes de
+criar. Pode rodar de novo quantas vezes quiser.
+
+---
+
 ## Passo 3 — O primeiro acesso
 
 1. Abra o portal e clique em **Criar meu acesso**. Cadastre o e-mail do
@@ -153,6 +169,41 @@ define o papel, a unidade e o horário do app.
 
 A função `tornar_master` se recusa a rodar depois que já existe um
 master, para ninguém se promover sozinho.
+
+---
+
+## Passo 3b — O acesso da equipe, sem e-mail
+
+A faxineira não precisa ter e-mail, nem digitar arroba, nem esperar
+mensagem nenhuma. Em **Cadastros › Equipe e acessos › Criar acesso**,
+o master preenche:
+
+- nome completo
+- **usuário** — curto e sem acento, como `maria.gracas`
+- **senha inicial** — o portal sugere uma fácil de ditar no telefone
+- papel, unidade e se tem trava de horário
+
+No fim aparece uma tela com o usuário, a senha e o endereço do
+portal. **É a única vez que a senha aparece.** Anote ou use o botão
+Copiar, e entregue para a pessoa.
+
+Ela entra digitando só `maria.gracas` e a senha, no mesmo campo onde
+o Leonardo digita o e-mail dele. Quem tem e-mail usa e-mail, quem não
+tem usa usuário: é o mesmo campo.
+
+### Quando alguém esquecer a senha
+
+Na lista da equipe, o cadeado ao lado da pessoa abre **Definir a
+senha**. O master escolhe outra e entrega. Não passa por e-mail, não
+depende de ninguém.
+
+> Por que não o "Esqueci minha senha"? Porque ele manda um link por
+> e-mail, e quem entra por usuário não tem caixa de entrada. Para o
+> Leonardo e o pessoal do escritório, que têm e-mail de verdade, o
+> "Esqueci minha senha" funciona normalmente.
+
+> Um master não mexe na senha de outro master. Essa regra está no
+> banco, não na tela.
 
 ---
 
@@ -194,6 +245,21 @@ para 90% ou 100% no menu do próprio perfil, no canto de baixo. A
 escolha fica guardada naquele computador.
 
 No celular isso não se aplica: o app sempre abre em tamanho cheio.
+
+---
+
+## Quando o domínio próprio entrar
+
+Trocar o endereço do site exige mexer em dois lugares, não um:
+
+1. No GitHub, criar o arquivo `CNAME` na raiz com o domínio, e
+   apontar o DNS (ver o Passo 1).
+2. No Supabase, em **Authentication › URL Configuration**, trocar o
+   **Site URL** para o endereço novo.
+
+Se esquecer o segundo, o portal continua funcionando, mas o link de
+"Esqueci minha senha" passa a mandar as pessoas para o endereço
+velho.
 
 ---
 

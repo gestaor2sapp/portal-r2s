@@ -83,8 +83,8 @@ function listaCadastro(tabela) {
   const pode = podeEscrever(tabela);
   let h = '<div class="card"><div class="ct"><div><h2>' + esc(m.plural) + '</h2>'
     + (m.sub ? '<p class="cts">' + esc(m.sub) + '</p>' : '') + '</div>'
-    + (pode && !m.semCriar ? '<button class="b pri sm" data-a="novo" data-v="' + tabela + '">'
-      + ic('mais', 16) + 'Novo' + '</button>' : '') + '</div>';
+    + (pode ? '<button class="b pri sm" data-a="' + (m.criarCom || 'novo') + '" data-v="' + tabela + '">'
+      + ic('mais', 16) + (m.criarCom ? 'Criar acesso' : 'Novo') + '</button>' : '') + '</div>';
 
   if (m.busca && Dados.t(tabela).length > 6) {
     h += '<div class="cbusca">' + ic('lupa', 17, 'var(--tx3)')
@@ -96,10 +96,10 @@ function listaCadastro(tabela) {
     h += '<div class="cc">' + (busca
       ? vazio('Nada encontrado', 'Nenhum registro com "' + busca + '".')
       : vazio('Ainda não há ' + m.plural.toLowerCase(),
-        m.semCriar
-          ? 'A pessoa aparece aqui depois de criar a conta dela na tela de entrada.'
+        m.criarCom
+          ? 'Crie o acesso de cada pessoa da equipe aqui: você escolhe o usuário e a senha, e entrega para ela.'
           : 'Cadastre o primeiro para o portal começar a funcionar.',
-        pode && !m.semCriar ? { a: 'novo', v: tabela, r: 'Cadastrar ' + m.titulo.toLowerCase() } : null))
+        pode ? { a: m.criarCom || 'novo', v: tabela, r: m.criarCom ? 'Criar o primeiro acesso' : 'Cadastrar ' + m.titulo.toLowerCase() } : null))
       + '</div></div>';
     return h;
   }
@@ -119,6 +119,10 @@ function listaCadastro(tabela) {
     });
     h += '<td class="r acoes">';
     if (podeEscrever(tabela)) {
+      if (tabela === 'perfis') {
+        h += '<button class="bi" data-a="definirsenha" data-v="' + r.id + '" title="Definir a senha desta pessoa">'
+          + ic('cadeado', 16) + '</button>';
+      }
       h += '<button class="bi" data-a="editar" data-v="' + tabela + ':' + r.id + '" title="Editar">' + ic('editar', 16) + '</button>';
       h += '<button class="bi" data-a="' + (r.ativo === false ? 'reativar' : 'desativar') + '" data-v="' + tabela + ':' + r.id + '" '
         + 'title="' + (r.ativo === false ? 'Reativar' : 'Desativar') + '">'
@@ -137,6 +141,9 @@ function celula(tabela, r, c) {
       if (tabela === 'quartos') return '<b class="num">' + Dados.leitosDo(r.id).length + '</b>';
     }
     if (c.c === '_quartos') return '<b class="num">' + Dados.quartosDo(r.id).length + '</b>';
+    if (c.c === '_entra') {
+      return r.email ? '<b>' + esc(comoEntra(r.email)) + '</b>' : '<span class="cap">—</span>';
+    }
     if (c.c === '_horario') {
       return r.hora_inicio
         ? '<b style="color:var(--am-t)">' + String(r.hora_inicio).slice(0, 5) + ' às ' + String(r.hora_fim || '').slice(0, 5) + '</b>'
@@ -346,5 +353,153 @@ async function montarSalvar(unidadeId) {
   } catch (e) {
     if (botao) { botao.disabled = false; botao.innerHTML = ic('ok', 17) + 'Criar'; }
     avisar('Não consegui criar', e.mensagem || 'Tente de novo.', 'erro');
+  }
+}
+
+/* =========================================================
+   ACESSO DA EQUIPE
+   O master cria o acesso e entrega usuário e senha na mão.
+   Nada disso passa por e-mail, de propósito.
+   ========================================================= */
+
+function janelaCriarAcesso() {
+  const unidades = Dados.ativos('unidades');
+  const corpo = '<p class="lead" style="margin-top:0">Você escolhe o usuário e a senha, e entrega para a pessoa. '
+    + 'Ela troca a senha depois, no próprio perfil, se quiser.</p>'
+    + '<form id="form" autocomplete="off"><div class="fgrid">'
+    + '<div class="fcampo largo"><label for="ca_nome">Nome completo<i class="ob">*</i></label>'
+    + '<input id="ca_nome" type="text" autocomplete="off"></div>'
+    + '<div class="fcampo largo"><label for="ca_usuario">Usuário<i class="ob">*</i></label>'
+    + '<input id="ca_usuario" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" '
+    + 'autocomplete="off" placeholder="maria.gracas">'
+    + '<small class="fdc" id="ca_previa">Só letras, números, ponto e traço. É isto que ela digita para entrar.</small></div>'
+    + '<div class="fcampo"><label for="ca_senha">Senha inicial<i class="ob">*</i></label>'
+    + '<input id="ca_senha" type="text" autocomplete="off" value="' + esc(senhaFacil()) + '">'
+    + '<small class="fdc">Deixe fácil de digitar. Anote para entregar.</small></div>'
+    + '<div class="fcampo"><label for="ca_papel">Papel<i class="ob">*</i></label><select id="ca_papel">'
+    + PAPEIS.filter((p) => p[0] !== 'master').map(([v, r]) =>
+      '<option value="' + v + '"' + (v === 'camareira' ? ' selected' : '') + '>' + esc(r) + '</option>').join('')
+    + '</select></div>'
+    + '<div class="fcampo largo"><label for="ca_unidade">Unidade onde trabalha</label><select id="ca_unidade">'
+    + '<option value="">Todas</option>'
+    + unidades.map((u) => '<option value="' + u.id + '">' + esc(u.nome + ', ' + u.cidade) + '</option>').join('')
+    + '</select>'
+    + (unidades.length ? '' : '<small class="fav">Nenhuma unidade cadastrada ainda.</small>') + '</div>'
+    + '<label class="fcampo fsim largo"><input id="ca_horario" type="checkbox" checked>'
+    + '<span><b>Trava de horário das 07:00 às 17:00</b>'
+    + '<small>Vale para a equipe de limpeza. Dá para ajustar depois, pessoa por pessoa</small></span></label>'
+    + '</div></form>';
+  Janela.abrir('Criar acesso da equipe', corpo,
+    '<button class="b" data-a="fecharjanela">Cancelar</button>'
+    + '<button class="b pri" data-a="salvaracesso">' + ic('ok', 17) + 'Criar acesso</button>', 640);
+}
+
+/* Senha curta e fácil de ditar no telefone, sem letra ambígua. */
+function senhaFacil() {
+  const silabas = ['ba', 'ca', 'da', 'fa', 'ga', 'la', 'ma', 'na', 'pa', 'ra', 'sa', 'ta', 'va', 'za'];
+  const p = (n) => silabas[Math.floor(Math.random() * silabas.length)];
+  return p() + p() + p() + String(Math.floor(Math.random() * 90) + 10);
+}
+
+async function salvarAcesso() {
+  const nome = ($('#ca_nome').value || '').trim();
+  const usuario = limpaUsuario($('#ca_usuario').value);
+  const senha = ($('#ca_senha').value || '').trim();
+  const papel = $('#ca_papel').value;
+
+  if (nome.split(/\s+/).filter(Boolean).length < 2) {
+    avisar('Falta o nome completo', 'Escreva nome e sobrenome.', 'atencao'); return;
+  }
+  if (usuario.length < 3) {
+    avisar('Usuário muito curto', 'Use pelo menos 3 letras, sem acento e sem espaço.', 'atencao'); return;
+  }
+  if (senha.length < 6) {
+    avisar('Senha muito curta', 'Pelo menos 6 caracteres.', 'atencao'); return;
+  }
+
+  const botao = $('[data-a="salvaracesso"]');
+  if (botao) { botao.disabled = true; botao.textContent = 'Criando…'; }
+  try {
+    const jaTem = await Banco.funcao('usuario_existe', { p_email: paraEmail(usuario) });
+    if (jaTem) {
+      if (botao) { botao.disabled = false; botao.innerHTML = ic('ok', 17) + 'Criar acesso'; }
+      avisar('Esse usuário já existe', 'Escolha outro, como ' + usuario + '2.', 'atencao');
+      return;
+    }
+
+    const id = await Sessao.criarAcessoDeOutro(usuario, senha, nome);
+
+    const campos = {
+      nome: nome,
+      papel: papel,
+      ativo: true,
+      unidade_padrao_id: $('#ca_unidade').value || null,
+      pode_ver_valores: false,
+    };
+    if ($('#ca_horario').checked && papel === 'camareira') {
+      campos.hora_inicio = '07:00';
+      campos.hora_fim = '17:00';
+      campos.dias_semana = [1, 2, 3, 4, 5, 6];
+    }
+    await Dados.atualizar('perfis', id, campos);
+    await Dados.recarregarTabela('perfis');
+    Dados.registrar('Criou o acesso de ' + nome, { entidade: 'perfis', entidade_id: id });
+
+    Janela.fechar();
+    mostrarCredencial(nome, usuario, senha);
+    desenhar();
+  } catch (e) {
+    if (botao) { botao.disabled = false; botao.innerHTML = ic('ok', 17) + 'Criar acesso'; }
+    avisar('Não consegui criar o acesso', e.mensagem || 'Tente de novo.', 'erro');
+  }
+}
+
+/* A única tela em que a senha aparece. Depois disso, ninguém vê. */
+function mostrarCredencial(nome, usuario, senha) {
+  Janela.abrir('Acesso criado',
+    '<div class="credencial">'
+    + '<p class="lead" style="margin-top:0">Anote e entregue para <b>' + esc(nome) + '</b>. '
+    + 'A senha não aparece de novo em lugar nenhum.</p>'
+    + '<dl class="credl">'
+    + '<div><dt>Usuário</dt><dd>' + esc(usuario) + '</dd></div>'
+    + '<div><dt>Senha</dt><dd>' + esc(senha) + '</dd></div>'
+    + '<div><dt>Endereço</dt><dd>' + esc(location.origin + location.pathname) + '</dd></div>'
+    + '</dl>'
+    + '<p class="cap">No celular dela: abrir o endereço, tocar no menu do navegador e escolher '
+    + '"Adicionar à tela inicial". Vira ícone e abre em tela cheia.</p></div>',
+    '<button class="b" data-a="copiarcredencial" data-v="' + esc(usuario + '\u0001' + senha) + '">'
+    + ic('arquivo', 16) + 'Copiar</button>'
+    + '<button class="b pri" data-a="fecharjanela">Anotei</button>', 520);
+}
+
+function janelaDefinirSenha(perfilId) {
+  const p = Dados.um('perfis', perfilId);
+  if (!p) return;
+  Janela.abrir('Definir a senha de ' + p.nome,
+    '<p class="lead" style="margin-top:0">Para quando a pessoa esquecer. Ela entra com '
+    + '<b>' + esc(comoEntra(p.email)) + '</b> e a senha que você escolher aqui.</p>'
+    + '<form id="form" autocomplete="off"><div class="fgrid">'
+    + '<div class="fcampo largo"><label for="ds_senha">Senha nova<i class="ob">*</i></label>'
+    + '<input id="ds_senha" type="text" autocomplete="off" value="' + esc(senhaFacil()) + '">'
+    + '<small class="fdc">Pelo menos 6 caracteres. Anote para entregar.</small></div>'
+    + '</div></form>',
+    '<button class="b" data-a="fecharjanela">Cancelar</button>'
+    + '<button class="b pri" data-a="salvarsenhade" data-v="' + perfilId + '">'
+    + ic('cadeado', 17) + 'Definir senha</button>', 520);
+}
+
+async function salvarSenhaDe(perfilId) {
+  const senha = ($('#ds_senha').value || '').trim();
+  if (senha.length < 6) { avisar('Senha muito curta', 'Pelo menos 6 caracteres.', 'atencao'); return; }
+  const botao = $('[data-a="salvarsenhade"]');
+  if (botao) { botao.disabled = true; botao.textContent = 'Definindo…'; }
+  try {
+    await Sessao.definirSenhaDe(perfilId, senha);
+    const p = Dados.um('perfis', perfilId);
+    Janela.fechar();
+    mostrarCredencial(p.nome, comoEntra(p.email), senha);
+  } catch (e) {
+    if (botao) { botao.disabled = false; botao.innerHTML = ic('cadeado', 17) + 'Definir senha'; }
+    avisar('Não consegui definir a senha', e.mensagem, 'erro');
   }
 }

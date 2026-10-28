@@ -712,7 +712,7 @@ function appPerfil() {
     + av(p.nome, 'lg') + '<b style="font-size:19px;font-weight:700">' + esc(p.nome) + '</b>'
     + '<span class="cap">' + esc(papel ? papel[1] : p.papel) + (un ? ' · ' + esc(un.nome) : '') + '</span></section>'
     + '<section class="fcard"><dl class="fres">'
-    + '<div><dt>E-mail</dt><dd>' + esc(p.email || '') + '</dd></div>'
+    + '<div><dt>Entra com</dt><dd>' + esc(comoEntra(p.email)) + '</dd></div>'
     + (p.hora_inicio ? '<div><dt>Horário do app</dt><dd>' + esc(Sessao.janela()) + '</dd></div>' : '')
     + '<div><dt>Agora são</dt><dd>' + horaAgora() + '</dd></div>'
     + '<div><dt>Esperando internet</dt><dd>' + (pend ? pend + ' registro' + (pend > 1 ? 's' : '') : 'nada') + '</dd></div>'

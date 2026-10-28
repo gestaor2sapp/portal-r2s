@@ -372,10 +372,11 @@ const MODELO = {
   perfis: {
     titulo: 'Pessoa da equipe', plural: 'Equipe e acessos', icone: 'pessoas',
     sub: 'Quem entra no portal e no app, e o que cada um pode fazer.',
-    escrita: ['master'], semCriar: true,
+    escrita: ['master'], criarCom: 'criaracesso',
     busca: ['nome', 'email', 'cpf'],
     colunas: [
       { c: 'nome', r: 'Pessoa', principal: true },
+      { c: '_entra', r: 'Entra com', calculado: true },
       { c: 'papel', r: 'Papel' },
       { c: 'unidade_padrao_id', r: 'Unidade', rel: 'unidades' },
       { c: '_horario', r: 'Horário do app', calculado: true },
@@ -386,7 +387,7 @@ const MODELO = {
         { c: 'apelido', r: 'Como aparece nas telas', t: 'texto' },
         { c: 'cpf', r: 'CPF', t: 'cpf' },
         { c: 'telefone', r: 'Telefone', t: 'telefone' },
-        { c: 'email', r: 'E-mail de acesso', t: 'email', soLeitura: true, dica: 'O e-mail do login não muda por aqui' },
+        { c: 'email', r: 'Entra com', t: 'texto', soLeitura: true, dica: 'E-mail ou usuário. Não se troca por aqui' },
       ] },
       { t: 'O que pode fazer', campos: [
         { c: 'papel', r: 'Papel', t: 'lista', ob: true, pad: 'camareira',

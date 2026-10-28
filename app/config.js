@@ -21,6 +21,11 @@ window.R2S = {
   empresa: 'R2S Hospedagem, Soluções Logísticas',
   cnpj: '',
 
+  /* A equipe de campo entra com um usuário simples, sem e-mail.
+     Por dentro o portal completa com este domínio, que não precisa
+     existir de verdade: é só para o banco ter um endereço único.  */
+  dominioEquipe: 'equipe.r2shospedagem.com.br',
+
   /* Cômodos fotografados na limpeza, na ordem do checklist. */
   comodos: ['Quarto 1', 'Quarto 2', 'Banheiro', 'Cozinha'],
 

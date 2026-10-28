@@ -70,6 +70,38 @@ function num(v, casas) {
   return n.toLocaleString('pt-BR', { minimumFractionDigits: casas || 0, maximumFractionDigits: casas === undefined ? 2 : casas });
 }
 
+/* ------------------------------------------------------------
+   USUÁRIO OU E-MAIL
+   A faxineira não precisa ter e-mail nem digitar arroba. Ela entra
+   com um usuário curto, e o portal completa com o domínio interno
+   antes de falar com o banco. Quem tem e-mail entra com o e-mail.
+   ------------------------------------------------------------ */
+
+const DOMINIO_EQUIPE = (CFG.dominioEquipe || 'equipe.local').toLowerCase();
+
+function limpaUsuario(v) {
+  return String(v || '').trim().toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')   // tira acento
+    .replace(/[^a-z0-9._-]/g, '');
+}
+
+function paraEmail(identificador) {
+  const v = String(identificador || '').trim().toLowerCase();
+  if (!v) return '';
+  if (v.includes('@')) return v;
+  return limpaUsuario(v) + '@' + DOMINIO_EQUIPE;
+}
+
+function ehUsuarioDaEquipe(email) {
+  return String(email || '').toLowerCase().endsWith('@' + DOMINIO_EQUIPE);
+}
+
+/* Como mostrar na tela: usuário da equipe aparece sem o domínio. */
+function comoEntra(email) {
+  const v = String(email || '');
+  return ehUsuarioDaEquipe(v) ? v.split('@')[0] : v;
+}
+
 /* Tipo de cama por extenso. Campo em branco não derruba a tela. */
 const CAMAS = {
   solteiro: 'solteiro', casal: 'casal',
@@ -457,25 +489,48 @@ const Sessao = {
     return (this.atual.expires_at * 1000) - Date.now() < 120000;
   },
 
-  async entrar(email, senha) {
+  async entrar(identificador, senha) {
     const s = await Banco.autenticar('token?grant_type=password', {
-      email: String(email || '').trim().toLowerCase(),
+      email: paraEmail(identificador),
       password: senha,
     });
     this.guardar(s);
     return s;
   },
 
-  async criarConta(email, senha, nome) {
+  async criarConta(identificador, senha, nome) {
     return Banco.autenticar('signup', {
-      email: String(email || '').trim().toLowerCase(),
+      email: paraEmail(identificador),
       password: senha,
       data: { nome: nome },
     });
   },
 
-  async recuperar(email) {
-    return Banco.autenticar('recover', { email: String(email || '').trim().toLowerCase() });
+  /* O master cria o acesso de outra pessoa SEM perder o próprio:
+     a sessão que o cadastro devolve é descartada de propósito.   */
+  async criarAcessoDeOutro(identificador, senha, nome) {
+    const meu = this.atual;
+    const r = await Banco.autenticar('signup', {
+      email: paraEmail(identificador),
+      password: senha,
+      data: { nome: nome },
+    });
+    this.atual = meu;               // continua sendo o master
+    this.guardar(meu);
+    const id = (r && (r.id || (r.user && r.user.id))) || null;
+    if (!id) throw new ErroR2S('cadastro', 'O acesso foi criado mas não consegui o código dele. Atualize a tela.');
+    return id;
+  },
+
+  /* Só o master, e o banco confere de novo do lado de lá. */
+  async definirSenhaDe(perfilId, senha) {
+    const r = await Banco.funcao('definir_senha', { p_perfil: perfilId, p_senha: senha });
+    if (r !== 'ok') throw new ErroR2S('senha', r || 'Não consegui trocar a senha.');
+    return true;
+  },
+
+  async recuperar(identificador) {
+    return Banco.autenticar('recover', { email: paraEmail(identificador) });
   },
 
   async trocarSenha(nova) {
