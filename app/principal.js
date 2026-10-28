@@ -125,7 +125,7 @@ async function recarregar() {
 
 const ACOES = {
   /* ------- entrada ------- */
-  modo: (v) => { Entrada.modo = v; Entrada.erro = null; },
+  modo: (v) => { Entrada.modo = v; Entrada.erro = null; Entrada.ocupado = false; },
   recarregarperfil: async () => {
     Estado.carregando = true; desenhar();
     await iniciarSessao();
@@ -417,6 +417,7 @@ document.addEventListener('submit', (ev) => {
   if (f.id === 'formentrar') Entrada.fazerLogin();
   else if (f.id === 'formcriar') Entrada.fazerCriarConta();
   else if (f.id === 'formrec') Entrada.fazerRecuperar();
+  else if (f.id === 'formnova') Entrada.fazerNovaSenha();
 });
 
 document.addEventListener('keydown', (ev) => {
@@ -443,6 +444,39 @@ async function partir() {
     desenhar();
     return;
   }
+
+  /* Veio de um link de e-mail? Então a sessão está no endereço. */
+  const volta = lerVoltaDeEmail();
+  if (volta) {
+    if (volta.erro) {
+      Estado.carregando = false;
+      Entrada.modo = 'entrar';
+      Entrada.erro = volta.erro;
+      desenhar();
+      return;
+    }
+    try {
+      Sessao.guardar(volta.sessao);
+      await Sessao.carregarUsuario();
+      Entrada.email = Sessao.atual.user.email || '';
+      if (volta.tipo === 'recovery') {
+        Estado.carregando = false;
+        Entrada.modo = 'novaSenha';
+        desenhar();
+        return;
+      }
+      await iniciarSessao();
+      return;
+    } catch (e) {
+      Sessao.limpar();
+      Estado.carregando = false;
+      Entrada.modo = 'entrar';
+      Entrada.erro = e.mensagem || 'Este link não vale mais. Peça outro.';
+      desenhar();
+      return;
+    }
+  }
+
   Sessao.retomar();
   if (!Sessao.atual) {
     Estado.carregando = false;

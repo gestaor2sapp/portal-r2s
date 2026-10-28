@@ -507,6 +507,19 @@ const Sessao = {
     this.limpar();
   },
 
+  /* O link do e-mail traz só o token. Quem é a pessoa, pergunta-se. */
+  async carregarUsuario() {
+    const r = await fetch(CFG.url + '/auth/v1/user', {
+      headers: { apikey: CFG.chave, Authorization: 'Bearer ' + this.token() },
+    });
+    if (!r.ok) throw new ErroR2S('semSessao', 'Este link não vale mais. Peça outro.');
+    const u = await r.json();
+    if (!u || !u.id) throw new ErroR2S('semSessao', 'Este link não vale mais. Peça outro.');
+    this.atual.user = u;
+    this.guardar(this.atual);
+    return u;
+  },
+
   async carregarPerfil() {
     const u = this.atual && this.atual.user;
     if (!u) return null;
@@ -544,6 +557,37 @@ const Sessao = {
     return String(p.hora_inicio || '').slice(0, 5) + ' às ' + String(p.hora_fim || '').slice(0, 5);
   },
 };
+
+/* Os links que o Supabase manda por e-mail (confirmar cadastro,
+   recuperar senha) voltam com a sessão pendurada no endereço.
+   Sem ler isso, clicar no link do e-mail não faz nada.        */
+function lerVoltaDeEmail() {
+  const bruto = String(location.hash || '').replace(/^#/, '');
+  if (!bruto) return null;
+  const p = new URLSearchParams(bruto);
+  const erro = p.get('error_description') || p.get('error');
+  const token = p.get('access_token');
+  if (!erro && !token) return null;
+
+  /* Tira o token do endereço: ele não pode ficar no histórico. */
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* nada */ }
+
+  if (erro) {
+    const t = decodeURIComponent(String(erro).replace(/\+/g, ' '));
+    return { erro: /expired|invalid/i.test(t) ? 'Este link já venceu. Peça outro.' : t };
+  }
+  const vida = Number(p.get('expires_in') || 3600);
+  return {
+    tipo: p.get('type') || 'signup',
+    sessao: {
+      access_token: token,
+      refresh_token: p.get('refresh_token'),
+      token_type: 'bearer',
+      expires_in: vida,
+      expires_at: Math.floor(Date.now() / 1000) + vida,
+    },
+  };
+}
 
 /* ============================================================
    FILA — internet ruim não pode perder registro

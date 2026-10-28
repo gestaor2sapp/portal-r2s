@@ -14,7 +14,8 @@ celular, no mesmo endereço e sobre o mesmo banco de dados.
 |---|---|
 | Telas do portal | Prontas e ligadas ao banco |
 | App da equipe (operador e limpeza) | Pronto e ligado ao banco |
-| Login, senha e recuperação | Prontos |
+| Login e senha | Prontos |
+| Recuperar senha pelo e-mail | Pronta, de ponta a ponta |
 | Cadastros, com todos os campos | Prontos |
 | Estrutura do banco, 27 tabelas | Pronta, falta rodar no Supabase |
 | Regras de acesso por perfil | Prontas, dentro do banco |
@@ -104,6 +105,33 @@ as duas em **Settings › API**.
 > O aviso do Supabase sobre "Automatically expose new tables" não é
 > problema aqui: o `02-acessos.sql` liga o controle de acesso em todas
 > as tabelas, uma por uma. Tabela exposta sem regra é que seria.
+
+---
+
+## Passo 2b — Dois ajustes no Supabase
+
+Em **Authentication › URL Configuration**:
+
+- **Site URL**: `https://gestaor2sapp.github.io/portal-r2s/`
+
+É para onde voltam os links que o Supabase manda por e-mail. O padrão
+de fábrica é `http://localhost:3000`, que não existe — sem trocar
+isso, "Esqueci minha senha" manda o e-mail mas o link não leva a lugar
+nenhum.
+
+Em **Authentication › Sign In / Providers › Email**:
+
+- **Confirm email**: desligado
+
+O perfil de quem se cadastra já nasce trancado, esperando o master
+liberar em Cadastros. A confirmação por e-mail não acrescenta
+segurança nenhuma a isso, e atrapalha: o serviço de e-mail que vem de
+graça com o Supabase manda poucas mensagens por hora e costuma cair no
+spam. Com uma equipe inteira criando acesso no mesmo dia, trava.
+
+> Se preferir manter a confirmação ligada, funciona: a pessoa recebe o
+> e-mail, clica no link, volta ao portal e segue para a tela de espera.
+> Só conte com a demora e com o spam.
 
 ---
 

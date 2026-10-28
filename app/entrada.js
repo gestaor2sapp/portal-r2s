@@ -10,6 +10,7 @@ const Entrada = {
   erro: null,
   ocupado: false,
   email: '',
+  nome: '',
 
   html() {
     if (!Banco.configurado()) return this.semConfiguracao();
@@ -19,6 +20,7 @@ const Entrada = {
     else if (m === 'recuperar') corpo = this.recuperar();
     else if (m === 'enviado') corpo = this.enviado();
     else if (m === 'aguardando') corpo = this.aguardando();
+    else if (m === 'novaSenha') corpo = this.novaSenha();
     else corpo = this.entrar();
 
     return '<div class="porta">'
@@ -28,6 +30,23 @@ const Entrada = {
       + '</div>'
       + '<p class="portarodape">' + esc(CFG.empresa || 'R2S Hospedagem') + '</p>'
       + '</div>';
+  },
+
+  /* Reclamar sem redesenhar: quem digitou não perde o que digitou. */
+  reclamar(msg) {
+    this.erro = msg;
+    const form = $('.portaf');
+    if (!form) { desenhar(); return; }
+    let caixa = form.querySelector('.pmsg');
+    if (!caixa) {
+      caixa = document.createElement('div');
+      const sub = form.querySelector('.portasub');
+      if (sub) sub.insertAdjacentElement('afterend', caixa);
+      else form.insertAdjacentElement('afterbegin', caixa);
+    }
+    caixa.className = 'pmsg erro';
+    caixa.innerHTML = ic('alerta', 17) + '<span>' + esc(msg) + '</span>';
+    caixa.scrollIntoView({ block: 'nearest' });
   },
 
   caixaErro() {
@@ -60,9 +79,9 @@ const Entrada = {
       + '<p class="portasub">Depois de criar, o administrador libera o seu perfil e diz o que você pode fazer.</p>'
       + this.caixaErro()
       + '<label for="c_nome">Nome completo</label>'
-      + '<input id="c_nome" type="text" autocomplete="name" required>'
+      + '<input id="c_nome" type="text" autocomplete="name" value="' + esc(this.nome) + '" required>'
       + '<label for="c_email">E-mail</label>'
-      + '<input id="c_email" type="email" inputmode="email" autocomplete="username" required>'
+      + '<input id="c_email" type="email" inputmode="email" autocomplete="username" value="' + esc(this.email) + '" required>'
       + '<label for="c_senha">Senha</label>'
       + '<input id="c_senha" type="password" autocomplete="new-password" minlength="6" required>'
       + '<small class="portadica">Pelo menos 6 caracteres.</small>'
@@ -105,6 +124,21 @@ const Entrada = {
       + '<div class="portalinks"><button class="lnk" data-a="sair">Sair</button></div></div>';
   },
 
+  novaSenha() {
+    return '<form class="portaf" id="formnova">'
+      + '<h1>Escolha uma senha nova</h1>'
+      + '<p class="portasub">Você veio pelo link do e-mail. Digite a senha que vai usar daqui em diante.</p>'
+      + this.caixaErro()
+      + '<label for="n_senha">Senha nova</label>'
+      + '<input id="n_senha" type="password" autocomplete="new-password" minlength="6" required>'
+      + '<small class="portadica">Pelo menos 6 caracteres.</small>'
+      + '<label for="n_senha2">Repita a senha</label>'
+      + '<input id="n_senha2" type="password" autocomplete="new-password" required>'
+      + '<button class="b pri lg" type="submit"' + (this.ocupado ? ' disabled' : '') + '>'
+      + (this.ocupado ? 'Guardando…' : ic('cadeado', 19) + 'Guardar a senha') + '</button>'
+      + '</form>';
+  },
+
   semConfiguracao() {
     return '<div class="porta"><div class="portac">'
       + '<img src="' + IMG.logoBranco + '" alt="R2S Hospedagem" class="portalogo">'
@@ -144,11 +178,12 @@ const Entrada = {
     const senha = $('#c_senha').value;
     const senha2 = $('#c_senha2').value;
     this.erro = null;
-    if (nome.split(/\s+/).length < 2) { this.erro = 'Escreva o nome completo.'; desenhar(); return; }
-    if (!validaEmail(email)) { this.erro = 'Este e-mail não parece certo.'; desenhar(); return; }
-    if (senha.length < 6) { this.erro = 'A senha precisa ter pelo menos 6 caracteres.'; desenhar(); return; }
-    if (senha !== senha2) { this.erro = 'As duas senhas não são iguais.'; desenhar(); return; }
-    this.ocupado = true; this.email = email;
+    this.nome = nome; this.email = email;
+    if (nome.split(/\s+/).length < 2) { this.reclamar('Escreva o nome completo.'); return; }
+    if (!validaEmail(email)) { this.reclamar('Este e-mail não parece certo.'); return; }
+    if (senha.length < 6) { this.reclamar('A senha precisa ter pelo menos 6 caracteres.'); return; }
+    if (senha !== senha2) { this.reclamar('As duas senhas não são iguais.'); return; }
+    this.ocupado = true;
     desenhar();
     try {
       const r = await Sessao.criarConta(email, senha, nome);
@@ -168,11 +203,30 @@ const Entrada = {
     }
   },
 
+  async fazerNovaSenha() {
+    const nova = $('#n_senha').value;
+    this.erro = null;
+    if (nova.length < 6) { this.reclamar('A senha precisa ter pelo menos 6 caracteres.'); return; }
+    if (nova !== $('#n_senha2').value) { this.reclamar('As duas senhas não são iguais.'); return; }
+    this.ocupado = true;
+    desenhar();
+    try {
+      await Sessao.trocarSenha(nova);
+      this.ocupado = false;
+      await iniciarSessao();
+    } catch (e) {
+      this.ocupado = false;
+      this.erro = e.mensagem || 'Não consegui guardar a senha.';
+      desenhar();
+    }
+  },
+
   async fazerRecuperar() {
     const email = $('#r_email').value.trim();
     this.erro = null;
-    if (!validaEmail(email)) { this.erro = 'Este e-mail não parece certo.'; desenhar(); return; }
-    this.ocupado = true; this.email = email;
+    this.email = email;
+    if (!validaEmail(email)) { this.reclamar('Este e-mail não parece certo.'); return; }
+    this.ocupado = true;
     desenhar();
     try {
       await Sessao.recuperar(email);
