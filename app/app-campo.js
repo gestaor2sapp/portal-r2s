@@ -115,9 +115,15 @@ function distancia(lat1, lon1, lat2, lon2) {
 
 /* ============================================================ casca */
 
+/* Na prévia, a gestão escolhe qual app quer ver. Fora dela, vale
+   sempre o papel de verdade da pessoa.                          */
+function papelDoApp() {
+  return Tela.previaPapel || Sessao.papel();
+}
+
 function telaApp() {
   if (Sessao.temTrava() && !Sessao.noExpediente()) return appBloqueado();
-  const papel = Sessao.papel();
+  const papel = papelDoApp();
   let corpo, abas;
   if (papel === 'camareira') {
     abas = [['Limpezas', 'prancheta', 'inicio'], ['Insumos', 'caixa', 'insumos'],

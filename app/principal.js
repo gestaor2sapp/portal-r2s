@@ -118,7 +118,32 @@ function desenharBase() {
   document.body.dataset.modo = soApp ? 'app' : 'portal';
 
   if (soApp) {
-    raiz.innerHTML = comRede('app da equipe', telaApp)
+    /* Gestão no computador vê o app dentro de um celular: fica claro
+       que é prévia, e dá para mostrar para o cliente na reunião. */
+    const previa = !Tela.ehCelular() && telasPermitidas().length;
+    const corpo = comRede('app da equipe', telaApp);
+
+    if (previa) {
+      document.body.dataset.modo = 'previa';
+      raiz.innerHTML = '<div class="previa">'
+        + '<header class="previah">'
+        + '<button class="b" data-a="tela" data-v="' + telasPermitidas()[0].v + '">'
+        + ic('volta', 17) + 'Voltar ao portal</button>'
+        + '<div><b>Prévia do app da equipe</b>'
+        + '<small>É assim que a limpeza e o operador de campo veem no celular. '
+        + 'O que você fizer aqui vale de verdade.</small></div>'
+        + '<div class="seg">'
+        + [['operador', 'Operador de campo'], ['camareira', 'Equipe de limpeza']].map(([v, r]) =>
+          '<button data-a="previapapel" data-v="' + v + '" aria-selected="'
+          + (papelDoApp() === v) + '">' + esc(r) + '</button>').join('')
+        + '</div>'
+        + '</header>'
+        + '<div class="fone"><div class="fonetela">' + corpo + '</div></div>'
+        + '</div>';
+      return;
+    }
+
+    raiz.innerHTML = corpo
       + (telasPermitidas().length ? '<button class="voltaportal" data-a="tela" data-v="'
         + telasPermitidas()[0].v + '">' + ic('monitor', 16) + 'Portal</button>' : '');
     return;
@@ -167,7 +192,14 @@ const ACOES = {
   tela: (v) => {
     Tela.atual = v;
     Tela.busca = '';
-    if (v === 'app') { App.aba = 'inicio'; App.limpeza = null; }
+    if (v === 'app') {
+      App.aba = 'inicio'; App.limpeza = null; App.passo = 0;
+      /* na prévia, a gestão começa vendo o app da limpeza, que é o
+         que a maioria da equipe usa */
+      if (!Tela.ehCelular() && Sessao.eGestao() && !Tela.previaPapel) Tela.previaPapel = 'camareira';
+    } else {
+      Tela.previaPapel = null;
+    }
   },
   unidade: (v) => { Tela.unidade = v; },
   irquadro: (v) => { Tela.unidade = v; Tela.atual = 'quadro'; },
@@ -308,6 +340,7 @@ const ACOES = {
   boletim: (v) => { const [e, de, ate] = v.split(':'); janelaBoletim(e, de, ate); return false; },
 
   /* ------- app da equipe ------- */
+  previapapel: (v) => { Tela.previaPapel = v; App.aba = 'inicio'; App.limpeza = null; App.passo = 0; },
   aba: (v) => {
     if (v.includes(':')) { const p = v.split(':'); App.aba = p[1]; } else App.aba = v;
     App.limpeza = null;

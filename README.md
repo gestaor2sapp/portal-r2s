@@ -236,6 +236,41 @@ Para gerar aplicativos de loja, veja `mobile/LEIA-ME.md`.
 
 ---
 
+## Um sistema, duas caras
+
+Não são dois portais. É **um só**, com um endereço, um banco e um
+login. O que muda é a cara que ele mostra, e ela depende de duas
+coisas: **quem é a pessoa** e **em que aparelho ela está**.
+
+| Papel | No computador | No celular |
+|---|---|---|
+| Master | Portal | Portal, com o menu em barra |
+| Administrativo | Portal | Portal, com o menu em barra |
+| Operador de campo | App da equipe | App da equipe |
+| Equipe de limpeza | App da equipe | App da equipe |
+| Manutenção | Portal, só avarias | Portal, só avarias |
+
+**A equipe de campo nunca vê o portal.** Nem no computador. Ela abre
+o app e pronto: lista de limpezas, insumos, avarias e perfil. Menos
+coisa na tela é menos coisa para errar.
+
+**A gestão nunca fica presa ao portal.** Quem é master ou
+administrativo tem, no canto de baixo do menu, o botão **Ver o app da
+equipe**:
+
+- **No computador**, o app abre dentro do desenho de um celular, com
+  um seletor para ver o do operador ou o da limpeza. É prévia de
+  verdade: o que você fizer ali vale no banco. Serve para conferir o
+  que a equipe vê e para mostrar ao cliente numa reunião.
+- **No celular**, o app abre inteiro, em tela cheia, com um botão
+  flutuante para voltar ao portal.
+
+Ou seja: quem é do administrativo e está na rua com o celular pode
+usar as duas caras, alternando quando quiser. Quem é da limpeza tem
+uma só, e é a que ela precisa.
+
+---
+
 ## O tamanho da tela
 
 O navegador não deixa a página mexer no zoom dele, então o portal se
