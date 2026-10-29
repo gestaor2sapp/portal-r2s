@@ -184,7 +184,7 @@ function appInicio() {
   const c = Dados.contagem(un.id);
   const hj = hoje();
   const movimento = Dados.t('estadias').filter((e) =>
-    String(e.entrada_em || '').slice(0, 10) === hj || String(e.saida_em || '').slice(0, 10) === hj);
+    diaDe(e.entrada_em) === hj || diaDe(e.saida_em) === hj);
 
   let h = appCabeca('Olá, ' + Sessao.nome().split(' ')[0], porExtenso());
   h += '<div class="fscroll"><section class="fcard">'
@@ -201,7 +201,7 @@ function appInicio() {
     h += '<p class="cap" style="padding:10px 0">Nenhuma entrada ou saída registrada hoje.</p>';
   } else {
     movimento.forEach((e) => {
-      const saiu = String(e.saida_em || '').slice(0, 10) === hj;
+      const saiu = diaDe(e.saida_em) === hj;
       const hosp = Dados.um('hospedes', e.hospede_id) || {};
       const ctx = Dados.contexto(e.leito_id) || {};
       h += '<div style="display:flex;gap:12px;align-items:center;padding:7px 0;border-top:1px solid var(--lin2)">'
@@ -266,7 +266,7 @@ function appSaida() {
 function appLimpezas() {
   const minhas = Dados.minhasLimpezas();
   const feitasHoje = Dados.t('limpezas').filter((l) =>
-    l.status === 'concluida' && String(l.finalizada_em || '').slice(0, 10) === hoje()
+    l.status === 'concluida' && diaDe(l.finalizada_em) === hoje()
     && l.responsavel_id === Sessao.perfil.id);
 
   let h = appCabeca('Olá, ' + Sessao.nome().split(' ')[0],

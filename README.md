@@ -56,7 +56,8 @@ portal-r2s/
 │   ├── 01-estrutura.sql       27 tabelas, 405 campos
 │   ├── 02-acessos.sql         quem pode ver e fazer o quê
 │   ├── 03-dados-iniciais.sql  checklist e catálogo de insumos
-│   └── 04-equipe.sql          acesso e senha da equipe de campo
+│   ├── 04-equipe.sql          acesso e senha da equipe de campo
+│   └── 05-fuso.sql            contas de dia no horário de Brasília
 ├── icones/                    ícones do app
 └── mobile/                    empacotamento para Android e iOS
 ```
@@ -97,6 +98,7 @@ O `app/config.js` **já está preenchido** com o projeto
    - `banco/02-acessos.sql`
    - `banco/03-dados-iniciais.sql`
    - `banco/04-equipe.sql`
+   - `banco/05-fuso.sql`
 
 Se um dia o projeto do Supabase mudar, o que se troca são as duas
 primeiras linhas de `app/config.js`: a *Project URL* e a *anon public*,
@@ -139,15 +141,16 @@ spam. Com uma equipe inteira criando acesso no mesmo dia, trava.
 
 ---
 
-## Passo 2c — Rodar o quarto arquivo do banco
+## Passo 2c — Rodar o quarto e o quinto arquivos do banco
 
 No **SQL Editor**, rode também:
 
-- `banco/04-equipe.sql`
+- `banco/04-equipe.sql` — a função que deixa o master definir a
+  senha de alguém da equipe, e a que confere se um usuário já
+  existe antes de criar
+- `banco/05-fuso.sql` — as contas de dia no horário de Brasília
 
-Ele cria duas funções: a que deixa o master definir a senha de
-alguém da equipe, e a que confere se um usuário já existe antes de
-criar. Pode rodar de novo quantas vezes quiser.
+Os dois podem rodar de novo quantas vezes quiser.
 
 ---
 
@@ -295,6 +298,28 @@ Trocar o endereço do site exige mexer em dois lugares, não um:
 Se esquecer o segundo, o portal continua funcionando, mas o link de
 "Esqueci minha senha" passa a mandar as pessoas para o endereço
 velho.
+
+---
+
+## O horário
+
+O banco guarda todo instante em **UTC**, que é o certo: não muda com
+fuso nem com horário de verão. Mas a tela, e principalmente a conta
+de diárias, falam **Brasília**.
+
+A diferença importa mais do que parece. Uma entrada às 21:30 de 31 de
+outubro, em Macaé, é 01 de novembro às 00:30 em UTC. Se a conta
+cortasse o instante em UTC, aquela diária sairia do boletim de
+outubro e apareceria no de novembro — e o hóspede dormiu em outubro.
+
+Por isso o fuso está escrito em três lugares, e os três concordam:
+
+- `app/config.js`, no campo `fuso`, para a tela
+- `banco/05-fuso.sql`, na função `dia_br()`, para as contas do banco
+- `banco/02-acessos.sql`, na trava de horário da equipe
+
+Se um dia a R2S abrir unidade em outro fuso, é nesses três que se
+mexe.
 
 ---
 

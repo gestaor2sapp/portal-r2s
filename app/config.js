@@ -21,6 +21,11 @@ window.R2S = {
   empresa: 'R2S Hospedagem, Soluções Logísticas',
   cnpj: '',
 
+  /* Fuso em que o portal mostra e conta os dias. O banco guarda
+     tudo em UTC; é aqui que se decide como isso vira dia e hora
+     na tela — e em que diária uma entrada da noite cai.          */
+  fuso: 'America/Sao_Paulo',
+
   /* A equipe de campo entra com um usuário simples, sem e-mail.
      Por dentro o portal completa com este domínio, que não precisa
      existir de verdade: é só para o banco ter um endereço único.  */

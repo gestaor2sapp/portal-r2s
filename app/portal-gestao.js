@@ -408,11 +408,11 @@ function telaMedicao() {
   const empresas = Dados.ativos('empresas');
   if (!empresas.length) return telaSemNada();
 
-  const hj = new Date();
-  const ano = Tela.ano || hj.getFullYear();
-  const mes = Tela.mes || (hj.getMonth() + 1);
+  const hj = hoje().split('-');          /* hoje em Brasília */
+  const ano = Tela.ano || Number(hj[0]);
+  const mes = Tela.mes || Number(hj[1]);
   const q = Dados.quinzenas(ano, mes, 15);
-  const qi = Tela.quinzena === undefined ? (hj.getDate() > 15 ? 1 : 0) : Tela.quinzena;
+  const qi = Tela.quinzena === undefined ? (Number(hj[2]) > 15 ? 1 : 0) : Tela.quinzena;
   const periodo = q[qi];
 
   let h = '<div class="wrap">' + cabecalho('Medição quinzenal',
@@ -512,7 +512,7 @@ function telaRegistro() {
   let diaAtual = '';
   h += '<section class="card"><div class="reg">';
   linhas.forEach((r) => {
-    const dia = String(r.em).slice(0, 10);
+    const dia = diaDe(r.em);
     if (dia !== diaAtual) {
       diaAtual = dia;
       h += '<p class="regdia">' + esc(porExtenso(dia)) + '</p>';

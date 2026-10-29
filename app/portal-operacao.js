@@ -40,8 +40,8 @@ function telaVisao() {
   const ped = Dados.t('pedidos_insumo').filter((p) => p.status === 'pendente').length;
   const falta = Dados.abaixoDoMinimo();
   const hj = hoje();
-  const entradas = Dados.t('estadias').filter((e) => String(e.entrada_em || '').slice(0, 10) === hj);
-  const saidas = Dados.t('estadias').filter((e) => String(e.saida_em || '').slice(0, 10) === hj);
+  const entradas = Dados.t('estadias').filter((e) => diaDe(e.entrada_em) === hj);
+  const saidas = Dados.t('estadias').filter((e) => diaDe(e.saida_em) === hj);
 
   let h = '<div class="wrap">' + cabecalho('Visão geral', porExtenso() + ', ' + horaAgora());
   h += '<div class="grid2">';
@@ -91,7 +91,7 @@ function telaVisao() {
     entradas.concat(saidas).sort((a, b) =>
       String(b.entrada_em || b.saida_em).localeCompare(String(a.entrada_em || a.saida_em))
     ).forEach((e) => {
-      const saiu = String(e.saida_em || '').slice(0, 10) === hj;
+      const saiu = diaDe(e.saida_em) === hj;
       const hosp = Dados.um('hospedes', e.hospede_id) || {};
       const ctx = Dados.contexto(e.leito_id) || {};
       h += '<div class="mov"><b class="num movh">' + horaBR(saiu ? e.saida_em : e.entrada_em) + '</b>'
@@ -218,7 +218,7 @@ function janelaLeito(leitoId) {
       + '<div><dt>Entrada</dt><dd>' + esc(dataHoraBR(est.entrada_em) || dataBR(est.entrada_prevista)) + '</dd></div>'
       + '<div><dt>Saída prevista</dt><dd>' + esc(dataBR(est.saida_prevista) || '—') + '</dd></div>'
       + '<div><dt>Noites até hoje</dt><dd><b class="num">'
-      + Math.max(1, diasEntre(String(est.entrada_em || est.entrada_prevista).slice(0, 10), hoje()) + 1) + '</b></dd></div>'
+      + Math.max(1, diasEntre(est.entrada_em || est.entrada_prevista, hoje()) + 1) + '</b></dd></div>'
       + '</dl></div>';
   } else if (l.situacao === 'bloqueado' && l.motivo_bloqueio) {
     corpo += '<div class="lpbox vm"><b>Motivo do bloqueio</b><p>' + esc(l.motivo_bloqueio) + '</p></div>';
@@ -356,7 +356,7 @@ function janelaSaida(estadiaId) {
   if (!est) return;
   const hosp = Dados.um('hospedes', est.hospede_id) || {};
   const ctx = Dados.contexto(est.leito_id) || {};
-  const entrada = String(est.entrada_em || est.entrada_prevista || '').slice(0, 10);
+  const entrada = diaDe(est.entrada_em || est.entrada_prevista);
 
   const corpo = '<div class="who" style="margin-bottom:14px">' + av(hosp.nome)
     + '<div><b>' + esc(hosp.nome) + '</b><small>' + esc(ctx.rotulo || '') + '</small></div></div>'
@@ -386,7 +386,7 @@ async function salvarSaida(estadiaId) {
   const botao = $('[data-a="salvarsaida"]');
   if (botao) { botao.disabled = true; botao.textContent = 'Registrando…'; }
   try {
-    const entrada = String(est.entrada_em || est.entrada_prevista || '').slice(0, 10);
+    const entrada = diaDe(est.entrada_em || est.entrada_prevista);
     await Dados.atualizar('estadias', estadiaId, {
       status: 'encerrada',
       saida_em: dia + 'T' + ($('#sa_hora').value || '12:00') + ':00',

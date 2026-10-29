@@ -313,8 +313,8 @@ const Dados = {
 
   diarias(estadia, de, ate, contrato) {
     const c = contrato || {};
-    const entrada = String(estadia.entrada_em || estadia.entrada_prevista || '').slice(0, 10);
-    const saida = String(estadia.saida_em || estadia.saida_prevista || '').slice(0, 10);
+    const entrada = diaDe(estadia.entrada_em || estadia.entrada_prevista);
+    const saida = diaDe(estadia.saida_em || estadia.saida_prevista);
     if (!entrada) return 0;
     const ini = entrada > de ? entrada : de;
     const fimReal = saida && saida < ate ? saida : ate;
@@ -345,8 +345,8 @@ const Dados = {
         hospede_cpf: h.cpf || '',
         apartamento: ctx.apto ? ctx.apto.numero : '',
         quarto: ctx.quarto ? String(ctx.quarto.numero) : '',
-        entrada: String(e.entrada_em || e.entrada_prevista || '').slice(0, 10),
-        saida: String(e.saida_em || e.saida_prevista || '').slice(0, 10),
+        entrada: diaDe(e.entrada_em || e.entrada_prevista),
+        saida: diaDe(e.saida_em || e.saida_prevista),
         diarias: d,
         tarifa: tarifa,
         valor: d * tarifa,
@@ -356,7 +356,7 @@ const Dados = {
     itens.sort((a, b) => String(a.apartamento).localeCompare(String(b.apartamento), 'pt-BR', { numeric: true }));
     const avarias = this.t('avarias').filter((a) =>
       a.cobravel && a.empresa_cobranca_id === empresaId && a.valor_cobrado &&
-      String(a.registrada_em || '').slice(0, 10) >= de && String(a.registrada_em || '').slice(0, 10) <= ate
+      diaDe(a.registrada_em) >= de && diaDe(a.registrada_em) <= ate
     ).map((a) => ({
       avaria_id: a.id, hospede_nome: a.titulo, diarias: 0, tarifa: null,
       valor: Number(a.valor_cobrado), tipo: 'avaria', descricao: a.descricao,
@@ -378,7 +378,7 @@ const Dados = {
   /* As duas quinzenas do mês, pela regra do contrato. */
   quinzenas(ano, mes, corte) {
     const c = corte || 15;
-    const ultimo = new Date(ano, mes, 0).getDate();
+    const ultimo = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
     const m = p2(mes);
     return [
       { rotulo: '1ª quinzena', de: ano + '-' + m + '-01', ate: ano + '-' + m + '-' + p2(c) },

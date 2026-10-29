@@ -20,40 +20,125 @@ function $$(s, raiz) { return Array.from((raiz || document).querySelectorAll(s))
 
 function p2(n) { return String(n).padStart(2, '0'); }
 
-/* Datas: o banco fala ISO, a tela fala brasileiro. */
-function hoje() { const d = new Date(); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
-function dataBR(iso) {
-  if (!iso) return '';
-  const s = String(iso).slice(0, 10).split('-');
-  return s.length === 3 ? s[2] + '/' + s[1] + '/' + s[0] : '';
+/* ------------------------------------------------------------
+   DATA E HORA — sempre no horário de Brasília
+   ------------------------------------------------------------
+   O banco guarda tudo em UTC, que é o certo: não muda com fuso
+   nem com horário de verão. Mas ninguém em Macaé quer ler UTC, e
+   pior: uma entrada às 21:30 vira 00:30 do dia seguinte em UTC, o
+   que jogaria a diária para o dia errado no boletim. Então toda
+   conversa com a tela e toda conta de dia passam por aqui.
+
+   Duas coisas diferentes chegam do banco:
+     · data pura  "2026-10-28"            — não tem fuso, não converte
+     · instante   "2026-10-28T23:33:00Z"  — tem fuso, converte
+   ------------------------------------------------------------ */
+
+const FUSO = CFG.fuso || 'America/Sao_Paulo';
+
+const RELOGIO = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: FUSO, year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+});
+
+function ehDataPura(v) {
+  return typeof v === 'string' && v.length === 10 && v[4] === '-' && v[7] === '-';
 }
-function dataCurta(iso) {
-  if (!iso) return '';
-  const s = String(iso).slice(0, 10).split('-');
-  return s.length === 3 ? s[2] + '/' + s[1] : '';
+
+/* Quebra um instante nos pedaços que Brasília enxerga. */
+function emBrasilia(v) {
+  if (!v) return null;
+  const d = v instanceof Date ? v : new Date(v);
+  if (isNaN(d.getTime())) return null;
+  const o = {};
+  RELOGIO.formatToParts(d).forEach((x) => { if (x.type !== 'literal') o[x.type] = x.value; });
+  if (o.hour === '24') o.hour = '00';
+  return o;
 }
-function horaBR(iso) { return iso ? String(iso).slice(11, 16) : ''; }
-function dataHoraBR(iso) { return iso ? dataBR(iso) + ' ' + horaBR(iso) : ''; }
+
+/* O dia (AAAA-MM-DD) a que um instante pertence em Brasília.
+   É esta função que decide em que diária a entrada cai.        */
+function diaDe(v) {
+  if (!v) return '';
+  if (ehDataPura(v)) return v;
+  const b = emBrasilia(v);
+  return b ? b.year + '-' + b.month + '-' + b.day : String(v).slice(0, 10);
+}
+
+function hoje() { return diaDe(new Date()); }
+
+function dataBR(v) {
+  if (!v) return '';
+  const dia = diaDe(v);
+  if (!dia) return '';
+  const p = dia.split('-');
+  return p[2] + '/' + p[1] + '/' + p[0];
+}
+
+function dataCurta(v) {
+  if (!v) return '';
+  const p = diaDe(v).split('-');
+  return p.length === 3 ? p[2] + '/' + p[1] : '';
+}
+
+function horaBR(v) {
+  if (!v || ehDataPura(v)) return '';
+  const b = emBrasilia(v);
+  return b ? b.hour + ':' + b.minute : '';
+}
+
+function dataHoraBR(v) {
+  if (!v) return '';
+  const h = horaBR(v);
+  return h ? dataBR(v) + ' ' + h : dataBR(v);
+}
+
+/* Para gravar. O banco recebe UTC; quem traduz é a tela. */
 function agoraISO() { return new Date().toISOString(); }
-function horaAgora() { const d = new Date(); return p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+
+function horaAgora() {
+  const b = emBrasilia(new Date());
+  return b ? b.hour + ':' + b.minute : '00:00';
+}
+
+/* Minutos desde a meia-noite, em Brasília. Usado na trava do app. */
+function minutosAgora() {
+  const b = emBrasilia(new Date());
+  return b ? Number(b.hour) * 60 + Number(b.minute) : 0;
+}
+
+/* Dia da semana em Brasília: 0 domingo … 6 sábado. */
+function diaDaSemana(v) {
+  const dia = diaDe(v || new Date());
+  if (!dia) return new Date().getDay();
+  return new Date(dia + 'T12:00:00Z').getUTCDay();
+}
+
 const SEMANA = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
   'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-function porExtenso(iso) {
-  const d = iso ? new Date(String(iso).slice(0, 10) + 'T12:00:00') : new Date();
-  return SEMANA[d.getDay()] + ', ' + d.getDate() + ' de ' + MESES[d.getMonth()];
+
+function porExtenso(v) {
+  const dia = diaDe(v || new Date());
+  if (!dia) return '';
+  const p = dia.split('-');
+  return SEMANA[diaDaSemana(dia)] + ', ' + Number(p[2]) + ' de ' + MESES[Number(p[1]) - 1];
 }
+
+/* Contas de dia trabalham em data pura: nada de fuso no meio. */
 function diasEntre(a, b) {
-  if (!a || !b) return 0;
-  const d1 = new Date(String(a).slice(0, 10) + 'T12:00:00');
-  const d2 = new Date(String(b).slice(0, 10) + 'T12:00:00');
-  return Math.round((d2 - d1) / 86400000);
+  const d1 = diaDe(a), d2 = diaDe(b);
+  if (!d1 || !d2) return 0;
+  return Math.round((Date.parse(d2 + 'T12:00:00Z') - Date.parse(d1 + 'T12:00:00Z')) / 86400000);
 }
-function somaDias(iso, n) {
-  const d = new Date(String(iso).slice(0, 10) + 'T12:00:00');
-  d.setDate(d.getDate() + n);
-  return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+
+function somaDias(v, n) {
+  const dia = diaDe(v);
+  if (!dia) return '';
+  const d = new Date(Date.parse(dia + 'T12:00:00Z') + n * 86400000);
+  return d.getUTCFullYear() + '-' + p2(d.getUTCMonth() + 1) + '-' + p2(d.getUTCDate());
 }
+
 function minutosDe(hhmm) {
   if (!hhmm) return 0;
   const p = String(hhmm).split(':');
@@ -601,10 +686,9 @@ const Sessao = {
   noExpediente() {
     if (!this.temTrava()) return true;
     const p = this.perfil;
-    const d = new Date();
     const dias = p.dias_semana || [1, 2, 3, 4, 5, 6];
-    if (!dias.includes(d.getDay())) return false;
-    const m = d.getHours() * 60 + d.getMinutes();
+    if (!dias.includes(diaDaSemana())) return false;
+    const m = minutosAgora();
     return m >= minutosDe(p.hora_inicio) && m < minutosDe(p.hora_fim);
   },
   janela() {
