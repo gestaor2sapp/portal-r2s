@@ -26,10 +26,21 @@
 *,*::before,*::after{box-sizing:border-box}
 
 /* Tamanho com que o portal se desenha no computador. O app do
-   celular e a tela de entrada ficam sempre em tamanho cheio. */
-:root{--escala:1}
+   celular e a tela de entrada ficam sempre em tamanho cheio.
+
+   O "ajuste" existe porque navegadores diferentes resolvem a largura
+   de um elemento com zoom de formas diferentes: uns já compensam a
+   escala sozinhos, outros não — e é daí que vinha a faixa cinza à
+   direita em alguns computadores. Em vez de apostar num deles, o
+   portal mede a largura que sobrou e corrige (Escala.aferir, em
+   nucleo.js). Assim preenche a janela em qualquer navegador.      */
+:root{--escala:1;--ajustel:1;--ajustea:1}
 @media (min-width:761px){
   body[data-modo="portal"]{zoom:var(--escala)}
+  body[data-modo="portal"] #raiz{
+    width:calc(100% * var(--ajustel));
+    height:calc(100% * var(--ajustea));
+  }
 }
 html,body{height:100%}
 body{margin:0;font-family:var(--f);color:var(--tx);background:var(--con);
@@ -192,8 +203,9 @@ body[data-modo="porta"] #raiz,body[data-modo="app"] #raiz{display:block}
 .cc{padding:6px 18px 18px}
 .rowsep{padding:4px 18px 14px}
 .rowsep>*+*{border-top:1px solid var(--lin2)}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
-@media (min-width:1700px){ .grid2{grid-template-columns:1fr 1fr 1fr} .grid2 .coluna:first-child{grid-column:span 2} }
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (min-width:1700px){ .grid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
+  .grid2 .coluna:first-child{grid-column:span 2} }
 .coluna{display:flex;flex-direction:column;gap:16px;min-width:0}
 .card.urg{border:2px solid var(--vm);box-shadow:0 0 0 4px var(--vm-s)}
 
@@ -370,7 +382,7 @@ input.mini{width:74px;min-height:32px;padding:0 8px;text-align:right;border:1.5p
 
 /* =============================================== cadastros */
 
-.cad{display:grid;grid-template-columns:238px 1fr;gap:16px;align-items:start}
+.cad{display:grid;grid-template-columns:238px minmax(0,1fr);gap:16px;align-items:start}
 .cadnav{display:flex;flex-direction:column;gap:2px;background:var(--pap);border-radius:13px;
   padding:8px;box-shadow:var(--sombra)}
 .cadb{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 11px;
@@ -395,6 +407,11 @@ input.mini{width:74px;min-height:32px;padding:0 8px;text-align:right;border:1.5p
 .passoscad b{font-size:14.5px;font-weight:600;display:block}
 .passoscad small{font-size:12.5px;color:var(--tx3)}
 .cbusca{display:flex;align-items:center;gap:9px;padding:10px 18px;border-bottom:1px solid var(--lin2)}
+.regb{display:flex;align-items:center;gap:9px;padding:0 13px;min-height:38px;min-width:230px;
+  background:var(--pap);border:1.5px solid var(--lin);border-radius:9px}
+.regb input{flex-grow:1;min-width:0;min-height:36px;border:none;background:transparent;
+  font-size:14px;outline:none}
+.seg button b{font-size:12px;opacity:.65;margin-left:2px}
 .cbusca input{flex-grow:1;min-height:34px;border:none;background:transparent;font-size:14px;outline:none}
 
 /* árvore da estrutura */

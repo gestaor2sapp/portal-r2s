@@ -116,6 +116,8 @@ function desenharBase() {
   const soApp = Tela.atual === 'app' || Sessao.papel() === 'camareira'
     || (Sessao.papel() === 'operador' && Tela.ehCelular());
   document.body.dataset.modo = soApp ? 'app' : 'portal';
+  /* Mede se o conteúdo cobriu mesmo a janela (ver Escala.aferir). */
+  Escala.aferir();
 
   if (soApp) {
     /* Gestão no computador vê o app dentro de um celular: fica claro
@@ -187,6 +189,7 @@ const ACOES = {
     return false;
   },
   recarregarpagina: () => { location.reload(); return false; },
+  regfiltro: (v) => { Tela.regFiltro = v; },
 
   /* ------- navegação ------- */
   tela: (v) => {
@@ -487,6 +490,17 @@ document.addEventListener('input', (ev) => {
     }
     return;
   }
+  if (el.dataset && el.dataset.i === 'regbusca') {
+    Tela.regBusca = el.value;
+    const alvo = $('.reg') ? $('.reg').parentElement : $('.card');
+    if (alvo && typeof registroLista === 'function') {
+      const pos = el.selectionStart;
+      alvo.innerHTML = registroLista();
+      const novo = $('[data-i="regbusca"]');
+      if (novo) { novo.focus(); try { novo.setSelectionRange(pos, pos); } catch (e) { /* nada */ } }
+    }
+    return;
+  }
   if (el.dataset && el.dataset.tipo) mascarar(el);
   if (el.id === 'm_quartos' || el.id === 'm_leitos') previaMontar();
   if (el.id === 'ca_usuario') {
@@ -520,7 +534,10 @@ document.addEventListener('keydown', (ev) => {
 
 window.addEventListener('resize', () => {
   clearTimeout(window._rt);
-  window._rt = setTimeout(() => { if (Estado.dentro) desenhar(); }, 200);
+  window._rt = setTimeout(() => {
+    if (Estado.dentro) desenhar();
+    Escala.aferir(true);
+  }, 200);
 });
 
 /* Nada de erro em silêncio: o que falhar, a pessoa fica sabendo. */
@@ -634,6 +651,28 @@ document.addEventListener('DOMContentLoaded', () => {
   }, 45000);
 
   if ('serviceWorker' in navigator) {
+    /* Quando uma versão nova do portal assume, quem está com a
+       página aberta precisa saber. Se a pessoa não está no meio de
+       nada, recarrega sozinho; se está (limpeza em andamento, uma
+       janela aberta, registro esperando internet), apenas avisa —
+       ninguém perde foto tirada por causa de atualização.        */
+    const jaTinhaVersao = !!navigator.serviceWorker.controller;
+    let jaTrocou = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!jaTinhaVersao || jaTrocou) return;
+      jaTrocou = true;
+      const ocupado = (typeof App !== 'undefined' && App.limpeza)
+        || (typeof Janela !== 'undefined' && Janela.aberta())
+        || (typeof Fila !== 'undefined' && Fila.pendentes());
+      if (ocupado) {
+        if (typeof avisar === 'function') {
+          avisar('Tem uma versão nova do portal',
+            'Termine o que está fazendo e recarregue a página para pegar.', 'atencao');
+        }
+        return;
+      }
+      location.reload();
+    });
     navigator.serviceWorker.register('sw.js').catch(() => { /* segue sem cache */ });
   }
 });

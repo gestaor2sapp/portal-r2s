@@ -284,6 +284,19 @@ escolha fica guardada naquele computador.
 
 No celular isso não se aplica: o app sempre abre em tamanho cheio.
 
+Esse encolhimento é feito com `zoom` no corpo da página, e aí mora uma
+armadilha: navegadores diferentes calculam a largura de um elemento
+com zoom de maneiras diferentes — uns descontam a escala sozinhos,
+outros não. Era daí que vinha aquela faixa cinza à direita em alguns
+computadores, e não de um limite de largura no CSS.
+
+Em vez de apostar num comportamento, o portal **mede**: depois de
+desenhar, `Escala.aferir()` compara a largura real do conteúdo com a
+da janela e fecha a diferença (as variáveis `--ajustel` e `--ajustea`
+no CSS). Se o navegador já tinha acertado, o ajuste fica em 1 e nada
+muda. É o que faz o portal preencher a tela em qualquer navegador, com
+qualquer zoom e com qualquer escala do Windows.
+
 ---
 
 ## Quando o domínio próprio entrar
@@ -340,6 +353,71 @@ e grava a tentativa em `registro_atividades`.
 **Nada se apaga.** Cadastro desativado some das listas mas continua no
 banco, e o registro de atividades não aceita alteração nem exclusão,
 nem do master.
+
+---
+
+## Por que o registro grava sem pedir a linha de volta
+
+Vale a pena saber disto antes de mexer em `Dados.registrar`.
+
+Todo insert do portal pede a linha de volta (`Prefer:
+return=representation`), que é o normal: a tela precisa do que o banco
+gravou. Mas no Postgres um `INSERT ... RETURNING` **aplica a regra de
+leitura da tabela**. No registro de atividades só a gestão lê. Então a
+camareira inseria, o banco tentava devolver a linha, esbarrava na
+própria regra e desfazia a transação inteira — e o registro da equipe
+de campo simplesmente não existia.
+
+Por isso `Dados.registrar` grava com `{ semVolta: true }`, que manda
+`Prefer: return=minimal`. Sem RETURNING, sem regra de leitura, o
+registro entra.
+
+A mesma armadilha vale para qualquer tabela nova em que a equipe
+escreva mas não leia. O passeio `teste/registro.js` cobre isso, e o
+servidor de mentira (`teste/servidor.js`) imita a regra do Postgres de
+propósito, para o teste poder falhar.
+
+Outras duas coisas sobre o registro, pelo mesmo motivo — ele é prova,
+e prova que ninguém consegue ler não serve:
+
+**"Entrou no sistema" é por entrada, não por recarga.** A função que
+retoma a sessão roda toda vez que a página abre. Apertar F5 não é
+entrar no sistema, então `registrarEntrada()` marca a sessão do
+navegador e só grava uma vez (`entrada.js`).
+
+**A tela tem filtro e busca.** Por tipo (tudo, bloqueios, pelo app,
+pelo portal) e por pessoa ou ação. Sem isso, com a equipe toda e
+alguns meses de uso, achar uma linha vira trabalho de garimpo.
+
+---
+
+## Como uma correção chega na pessoa
+
+Vale ler isto antes de subir qualquer coisa.
+
+O portal guarda a própria casca no aparelho (`sw.js`) para abrir com
+sinal ruim. Até a versão `r2s-v2` ele servia o código guardado
+primeiro e só buscava o novo por trás, para a visita seguinte. Numa
+página comum isso é bom. Aqui era defeito sério: uma correção subia
+para o ar e a pessoa continuava rodando a versão velha sem saber —
+**nem Ctrl+Shift+R resolvia**, porque quem responde é o `sw.js`, não o
+navegador. Foi assim que uma rodada inteira de correções ficou
+invisível, e o que parecia defeito de layout era o portal de duas
+versões atrás.
+
+A partir da `r2s-v3`: o código do portal (html, css, js) vem da
+**rede primeiro**, com o aparelho servindo de reserva para quando não
+há sinal. As imagens continuam vindo do aparelho. O passeio
+`teste/atualiza.js` prova as duas coisas: que a correção chega e que
+sem internet o portal ainda abre.
+
+Quando uma versão nova assume com a página aberta, o portal recarrega
+sozinho — a não ser que a pessoa esteja no meio de uma limpeza, com
+uma janela aberta ou com registro esperando internet. Nesses casos só
+avisa, para ninguém perder foto tirada por causa de atualização.
+
+**Ao subir uma correção, mude o `VERSAO` no topo do `sw.js`.** É o que
+faz o aparelho jogar fora o que tinha guardado.
 
 ---
 

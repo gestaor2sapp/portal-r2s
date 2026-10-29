@@ -498,19 +498,62 @@ function janelaBoletim(empresaId, de, ate) {
 
 /* ============================================================ registro */
 
-function telaRegistro() {
+/* O registro só serve de auditoria se der para achar coisa nele.
+   Com meses de uso e a equipe toda, a lista crua vira um muro.   */
+const FILTROS_REGISTRO = [
+  ['tudo', 'Tudo'],
+  ['bloqueio', 'Bloqueios'],
+  ['app', 'Pelo app'],
+  ['portal', 'Pelo portal'],
+];
+
+function registroFiltrado() {
   const linhas = Dados.t('registro_atividades');
+  const f = Tela.regFiltro || 'tudo';
+  const b = (Tela.regBusca || '').toLowerCase().trim();
+  return linhas.filter((r) => {
+    if (f !== 'tudo' && r.origem !== f) return false;
+    if (!b) return true;
+    return String(r.acao || '').toLowerCase().includes(b)
+      || String(r.usuario_nome || '').toLowerCase().includes(b);
+  });
+}
+
+function telaRegistro() {
+  const todas = Dados.t('registro_atividades');
   let h = '<div class="wrap">' + cabecalho('Registro de atividades',
     'Tudo que foi feito no sistema, com hora e autor. Ninguém apaga daqui, nem o master.');
 
-  if (!linhas.length) {
+  if (!todas.length) {
     return h + '<section class="card"><div class="cc">'
       + vazio('Nada registrado ainda', 'Cada entrada, saída, limpeza e avaria aparece aqui assim que acontecer.')
       + '</div></section></div>';
   }
 
+  const f = Tela.regFiltro || 'tudo';
+  h += '<div class="ph"><div class="seg">'
+    + FILTROS_REGISTRO.map(([v, r]) => {
+      const n = v === 'tudo' ? todas.length : todas.filter((x) => x.origem === v).length;
+      return '<button data-a="regfiltro" data-v="' + v + '" aria-selected="' + (v === f) + '">'
+        + esc(r) + (n ? ' <b class="num">' + n + '</b>' : '') + '</button>';
+    }).join('')
+    + '</div>'
+    + '<div class="regb">' + ic('lupa', 17, 'var(--tx3)')
+    + '<input type="search" placeholder="Procurar pessoa ou ação" '
+    + 'data-i="regbusca" value="' + esc(Tela.regBusca || '') + '"></div></div>';
+
+  h += '<section class="card">' + registroLista() + '</section></div>';
+  return h;
+}
+
+function registroLista() {
+  const linhas = registroFiltrado();
+  if (!linhas.length) {
+    return '<div class="cc">' + vazio('Nada com esse filtro',
+      'Troque o filtro ou apague a busca para ver o resto.') + '</div>';
+  }
   let diaAtual = '';
-  h += '<section class="card"><div class="reg">';
+  let h = '<div class="reg">';
   linhas.forEach((r) => {
     const dia = diaDe(r.em);
     if (dia !== diaAtual) {
@@ -529,5 +572,5 @@ function telaRegistro() {
       + (r.local_conferido ? ic('pino', 15, 'var(--vd)') : '')
       + '</div>';
   });
-  return h + '</div></section></div>';
+  return h + '</div>';
 }

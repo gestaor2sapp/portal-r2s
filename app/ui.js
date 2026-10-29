@@ -411,5 +411,7 @@ const Tela = {
   unidade: null,
   cadastro: 'empresas',
   busca: '',
+  regFiltro: 'tudo',
+  regBusca: '',
   ehCelular() { return window.matchMedia('(max-width: 760px)').matches; },
 };

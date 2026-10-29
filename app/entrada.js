@@ -246,6 +246,26 @@ const Entrada = {
   },
 };
 
+/* "Entrou no sistema" uma vez por entrada, não uma por recarga.
+   Esta função roda toda vez que a página abre e a sessão é retomada
+   — apertar F5 não é entrar no sistema. Sem esta marca, o registro
+   enchia de linhas repetidas e escondia o que importava: quem de
+   fato entrou e o que fez.                                        */
+function registrarEntrada() {
+  const p = Sessao.perfil;
+  if (!p) return;
+  try {
+    const marca = p.id + '|' + hoje();
+    if (sessionStorage.getItem('r2s.entrada') === marca) return;
+    sessionStorage.setItem('r2s.entrada', marca);
+  } catch (e) { /* navegador sem sessionStorage: grava assim mesmo */ }
+  Dados.registrar('Entrou no sistema', { unidade_id: p.unidade_padrao_id || null });
+}
+
+function esqueceEntrada() {
+  try { sessionStorage.removeItem('r2s.entrada'); } catch (e) { /* nada */ }
+}
+
 /* ------------------------------------------------------------
    Depois do login: carrega o perfil, decide para onde mandar.
    ------------------------------------------------------------ */
@@ -276,7 +296,8 @@ async function iniciarSessao() {
       return;
     }
     await Dados.carregar();
-    Dados.registrar('Entrou no sistema', { unidade_id: Sessao.perfil.unidade_padrao_id || null });
+    if (typeof esqueceBloqueioGravado === 'function') esqueceBloqueioGravado();
+    registrarEntrada();
     Estado.carregando = false;
     Estado.dentro = true;
     Tela.unidade = Sessao.perfil.unidade_padrao_id || (Dados.ativos('unidades')[0] || {}).id || null;
@@ -313,6 +334,7 @@ async function sairDoSistema() {
 
 async function mesmoSair() {
   Dados.registrar('Saiu do sistema');
+  esqueceEntrada();
   await Sessao.sair();
   Estado.dentro = false;
   Entrada.modo = 'entrar';

@@ -158,12 +158,25 @@ const Dados = {
       usuario_id: Sessao.perfil ? Sessao.perfil.id : null,
       usuario_nome: Sessao.nome(),
       acao: acao,
-      origem: Tela.ehCelular() ? 'app' : 'portal',
+      /* De onde veio: quem decide é quem está usando, não o tamanho
+         da tela. A equipe de campo só tem o app — mesmo se abrir num
+         computador de tela grande, o registro tem que dizer "app". */
+      origem: (Sessao.eCampo() || Tela.atual === 'app') ? 'app' : 'portal',
+      em: agoraISO(),
     }, extra || {});
-    if (!navigator.onLine) { Fila.juntar({ tipo: 'inserir', tabela: 'registro_atividades', dados: linha }); return; }
-    Banco.inserir('registro_atividades', linha).then((r) => {
-      if (r) this.cache.registro_atividades = [r].concat(this.cache.registro_atividades || []);
-    }).catch(() => {});
+    /* Sem pedir a linha de volta: ver o comentário em Banco.inserir.
+       Sem isso, nada que a equipe de campo faz entra no registro.  */
+    const op = { tipo: 'inserir', tabela: 'registro_atividades', dados: linha,
+                 opcoes: { semVolta: true } };
+    if (!navigator.onLine) { Fila.juntar(op); return; }
+    Banco.inserir('registro_atividades', linha, { semVolta: true })
+      .then(() => { this.cache.registro_atividades = [linha].concat(this.cache.registro_atividades || []); })
+      .catch((e) => {
+        /* O registro é prova. Se não entrou, ou espera na fila ou
+           aparece no console — o que não pode é sumir calado.      */
+        console.error('Portal R2S — não consegui gravar no registro:', acao, e);
+        Fila.juntar(op);
+      });
   },
 
   /* =========================================================

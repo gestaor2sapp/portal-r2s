@@ -121,8 +121,27 @@ function papelDoApp() {
   return Tela.previaPapel || Sessao.papel();
 }
 
+/* A tela de bloqueio promete, em letras, que "a tentativa fica
+   registrada". A função que registra mora no banco desde o começo,
+   mas ninguém a chamava — a promessa era falsa. Agora é chamada,
+   uma vez por entrada, não a cada vez que a tela se redesenha.   */
+let bloqueioJaGravado = false;
+function esqueceBloqueioGravado() { bloqueioJaGravado = false; }
+
+function gravarTentativaForaDoHorario() {
+  if (bloqueioJaGravado) return;
+  bloqueioJaGravado = true;
+  Banco.funcao('registrar_bloqueio', {
+    p_acao: 'abrir o app',
+    p_unidade: (Sessao.perfil || {}).unidade_padrao_id || null,
+  }).catch((e) => {
+    bloqueioJaGravado = false;
+    console.error('Portal R2S — não consegui registrar a tentativa fora do horário:', e);
+  });
+}
+
 function telaApp() {
-  if (Sessao.temTrava() && !Sessao.noExpediente()) return appBloqueado();
+  if (Sessao.temTrava() && !Sessao.noExpediente()) { gravarTentativaForaDoHorario(); return appBloqueado(); }
   const papel = papelDoApp();
   let corpo, abas;
   if (papel === 'camareira') {

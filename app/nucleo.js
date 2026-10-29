@@ -322,11 +322,19 @@ const Banco = {
     return r[0] || null;
   },
 
-  async inserir(tabela, registro) {
+  /* O "semVolta" existe por um motivo de regra, não de desempenho.
+     Um INSERT que pede a linha de volta vira, no banco, um
+     INSERT ... RETURNING — e RETURNING passa pela regra de LEITURA
+     da tabela. No registro de atividades só a gestão lê. Então a
+     camareira inseria, o banco tentava devolver a linha, esbarrava
+     na própria regra e desfazia tudo. Gravar sem pedir a volta é o
+     que faz o registro da equipe existir.                        */
+  async inserir(tabela, registro, opcoes) {
+    const o = opcoes || {};
     const r = await this.chamar('/rest/v1/' + tabela, {
       metodo: 'POST',
       corpo: registro,
-      cabecalhos: { Prefer: 'return=representation' },
+      cabecalhos: { Prefer: o.semVolta ? 'return=minimal' : 'return=representation' },
     });
     return Array.isArray(r) ? r[0] : r;
   },
@@ -520,6 +528,41 @@ function traduzErro(corpo, status) {
 
 const Escala = {
   chave: 'r2s.escala',
+
+  /* Mede o que de fato sobrou e corrige.
+     Um elemento com zoom não tem largura previsível entre
+     navegadores: uns descontam a escala sozinhos, outros não. Em
+     vez de confiar num comportamento, o portal compara a largura
+     real do conteúdo com a da janela e fecha a diferença. É o que
+     garante que não fique faixa vazia à direita em computador
+     nenhum. Roda ao trocar a escala e ao mudar o tamanho da janela. */
+  aferir(forcar) {
+    const raiz = document.getElementById('raiz');
+    const est = document.documentElement.style;
+    if (!raiz || document.body.dataset.modo !== 'portal' || window.innerWidth <= 760) {
+      this.ultima = null;
+      est.setProperty('--ajustel', '1'); est.setProperty('--ajustea', '1');
+      return;
+    }
+    /* Medir custa um quadro em que o ajuste volta a 1 — e isso
+       piscaria a cada clique se fosse feito a cada desenho. Só
+       mede de novo quando a janela ou a escala mudaram.          */
+    const agora = window.innerWidth + 'x' + window.innerHeight + '@' + this.ler();
+    if (!forcar && this.ultima === agora) return;
+    this.ultima = agora;
+    est.setProperty('--ajustel', '1'); est.setProperty('--ajustea', '1');
+    requestAnimationFrame(() => {
+      const c = raiz.getBoundingClientRect();
+      if (c.width > 0 && Math.abs(window.innerWidth - c.width) > 1) {
+        est.setProperty('--ajustel', (window.innerWidth / c.width).toFixed(4));
+      }
+      if (c.height > 0 && Math.abs(window.innerHeight - c.height) > 1) {
+        est.setProperty('--ajustea', (window.innerHeight / c.height).toFixed(4));
+      }
+    });
+  },
+
+  ultima: null,
   opcoes: [80, 90, 100],
 
   ler() {
@@ -535,6 +578,7 @@ const Escala = {
     if (v) { try { localStorage.setItem(this.chave, String(v)); } catch (e) { /* nada */ } }
     const atual = v || this.ler();
     document.documentElement.style.setProperty('--escala', (atual / 100).toFixed(2));
+    this.aferir(true);
     return atual;
   },
 };
@@ -756,7 +800,13 @@ const Fila = {
     while (f.length) {
       const op = f[0];
       try {
-        if (op.tipo === 'inserir') await Banco.inserir(op.tabela, op.dados);
+        if (op.tipo === 'inserir') {
+          /* O registro nunca pede a linha de volta — vale também
+             para o que foi guardado antes desta regra existir. */
+          const o = op.opcoes
+            || (op.tabela === 'registro_atividades' ? { semVolta: true } : undefined);
+          await Banco.inserir(op.tabela, op.dados, o);
+        }
         else if (op.tipo === 'atualizar') await Banco.atualizar(op.tabela, op.id, op.dados);
         else if (op.tipo === 'funcao') await Banco.funcao(op.nome, op.dados);
         f.shift(); enviados++;
