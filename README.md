@@ -284,6 +284,37 @@ escolha fica guardada naquele computador.
 
 No celular isso não se aplica: o app sempre abre em tamanho cheio.
 
+**As bordas do celular.** O `index.html` usa `viewport-fit=cover`, e
+a barra de status é translúcida: a página ocupa a tela toda e passa
+**por baixo** do recorte de cima e da barra de gestos de baixo. Quem
+esquece disso tem conteúdo escondido atrás do relógio — foi o que
+aconteceu com o menu do portal no celular.
+
+As quatro bordas estão em variáveis no `:root`:
+
+```css
+--topo: env(safe-area-inset-top, 0px);
+--base: env(safe-area-inset-bottom, 0px);
+--esq:  env(safe-area-inset-left, 0px);
+--dir:  env(safe-area-inset-right, 0px);
+```
+
+Não é enfeite: com `env()` cru não há como testar, porque o navegador
+do teste não tem recorte. Com variável, o passeio `teste/bordas.js`
+finge um celular com recorte de 47px em cima e 34px embaixo e confere
+peça por peça que nada caiu dentro dessas faixas.
+
+Quem respeita hoje: o menu do portal no celular (`.nav`), o conteúdo
+(`.wrap`), o cabeçalho do app (`.fhead`), as abas (`.ftabs`), a tela
+de entrada (`.porta`), a de bloqueio (`.bloq`) e o botão de voltar ao
+portal. **Qualquer tela nova precisa entrar nessa lista** — e no
+teste.
+
+Repare numa diferença que importa: a **faixa escura** do menu começa
+em zero de propósito, cobrindo a área da barra de status, enquanto os
+**botões** dentro dela descem. É isso que faz o relógio do celular
+aparecer sobre o fundo escuro, em vez de sobre o conteúdo.
+
 Esse encolhimento é feito com `zoom` no corpo da página, e aí mora uma
 armadilha: navegadores diferentes calculam a largura de um elemento
 com zoom de maneiras diferentes — uns descontam a escala sozinhos,
@@ -388,6 +419,36 @@ navegador e só grava uma vez (`entrada.js`).
 **A tela tem filtro e busca.** Por tipo (tudo, bloqueios, pelo app,
 pelo portal) e por pessoa ou ação. Sem isso, com a equipe toda e
 alguns meses de uso, achar uma linha vira trabalho de garimpo.
+
+---
+
+## Entrar no app, e por que a senha não fica guardada
+
+A sessão já se mantém sozinha: o portal guarda o token no aparelho e
+o renova por conta própria (`Sessao.retomar` e `Sessao.renovar`). Na
+prática a pessoa só digita de novo se clicar em **Sair**, se ficar
+muito tempo sem abrir, ou se limpar os dados do navegador.
+
+Para esses casos existe a caixa **"Lembrar meu usuário neste
+aparelho"**, que guarda o nome de usuário — e só ele.
+
+**A senha não é guardada, de propósito.** Celular de alojamento
+circula: fica na bancada, é emprestado, cai na mão de outra pessoa.
+Se a senha ficasse salva, qualquer um abriria o app e registraria
+limpeza no nome de outra. O registro de atividades é o que responde
+por uma medição questionada — ele só vale enquanto "entrou como
+Maria" significar que foi a Maria. A senha é o que sustenta isso.
+
+Sobre biometria (Face ID, digital): é possível, por passkey. Mas
+atenção a dois pontos antes de ligar isso:
+
+- O **RP ID** de uma passkey é o domínio puro. Trocar o domínio
+  **invalida todas as passkeys cadastradas** — então só vale fazer
+  depois que o domínio definitivo estiver no ar.
+- A biometria prova que *alguém destravou aquele aparelho*, não que é
+  aquela pessoa. Quem cadastra outro rosto no próprio celular passa a
+  entrar como ela. Quem identifica a pessoa no fluxo da limpeza
+  continua sendo a selfie com EPI.
 
 ---
 

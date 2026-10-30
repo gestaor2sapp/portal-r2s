@@ -5,11 +5,29 @@
    ============================================================ */
 'use strict';
 
+/* Lembrar quem entrou neste aparelho — o usuário, nunca a senha.
+   Guardar senha num celular que circula pela unidade acabaria com o
+   valor do registro: qualquer um que pegasse o aparelho registraria
+   limpeza no nome de outra pessoa. O usuário já poupa a digitação
+   mais chata, e a senha continua sendo a prova de quem é quem.    */
+const CHAVE_LEMBRADO = 'r2s.usuario';
+
+function usuarioLembrado() {
+  try { return localStorage.getItem(CHAVE_LEMBRADO) || ''; } catch (e) { return ''; }
+}
+function lembrarUsuario(v) {
+  try {
+    if (v) localStorage.setItem(CHAVE_LEMBRADO, v);
+    else localStorage.removeItem(CHAVE_LEMBRADO);
+  } catch (e) { /* aba anônima */ }
+}
+
 const Entrada = {
   modo: 'entrar',      // entrar | criar | recuperar | enviado | aguardando
   erro: null,
   ocupado: false,
-  email: '',
+  email: usuarioLembrado(),
+  lembrar: !!usuarioLembrado(),
   nome: '',
 
   html() {
@@ -66,7 +84,12 @@ const Entrada = {
       + 'placeholder="voce@empresa.com.br" required>'
       + '<small class="portadica">A equipe de campo entra com o usuário que o administrador criou, sem arroba.</small>'
       + '<label for="e_senha">Senha</label>'
-      + '<input id="e_senha" type="password" autocomplete="current-password" required>'
+      + '<input id="e_senha" type="password" autocomplete="current-password" required'
+      + (this.email ? ' autofocus' : '') + '>'
+      + '<label class="lembrar"><input type="checkbox" id="e_lembrar"'
+      + (this.lembrar ? ' checked' : '') + '>'
+      + '<span>Lembrar meu usuário neste aparelho<small>A senha continua sendo pedida toda vez.</small></span>'
+      + '</label>'
       + '<button class="b pri lg" type="submit"' + (this.ocupado ? ' disabled' : '') + '>'
       + (this.ocupado ? 'Entrando…' : ic('entrar', 19) + 'Entrar') + '</button>'
       + '<div class="portalinks">'
@@ -161,6 +184,9 @@ const Entrada = {
   async fazerLogin() {
     const email = $('#e_email').value;
     const senha = $('#e_senha').value;
+    const caixa = $('#e_lembrar');
+    this.lembrar = !!(caixa && caixa.checked);
+    lembrarUsuario(this.lembrar ? email : '');
     this.email = email;
     this.erro = null;
     this.ocupado = true;
@@ -335,6 +361,11 @@ async function sairDoSistema() {
 async function mesmoSair() {
   Dados.registrar('Saiu do sistema');
   esqueceEntrada();
+  /* A tela de entrada volta ao que foi lembrado — e só a isso. Sem
+     esta linha, o campo ficaria com quem acabou de sair, mesmo que
+     a pessoa não tenha pedido para ser lembrada.                  */
+  Entrada.email = usuarioLembrado();
+  Entrada.lembrar = !!Entrada.email;
   await Sessao.sair();
   Estado.dentro = false;
   Entrada.modo = 'entrar';
