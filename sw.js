@@ -17,7 +17,7 @@
    imagens continuam vindo do aparelho, que não mudam.
    ============================================================ */
 
-const VERSAO = 'r2s-v5';
+const VERSAO = 'r2s-v6';
 
 const CASCA = [
   './',
