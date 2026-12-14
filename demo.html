@@ -898,6 +898,25 @@ window.R2S = {
     console.warn('Portal R2S — demonstração: não consegui isolar a gaveta deste navegador.');
   }
 
+  /* A demonstração nunca instala nem atualiza o service worker.
+     Ela mora no mesmo endereço do portal de verdade, e lá o sw.js
+     manda na raiz inteira: deixar a demonstração registrá-lo faria
+     ela mexer no cache de quem está trabalhando, e uma troca de
+     versão no meio de uma reunião recarregaria a tela sozinha. */
+  try {
+    if (navigator.serviceWorker) {
+      Object.defineProperty(navigator.serviceWorker, 'register', {
+        value: () => Promise.reject(new Error('demonstração: sem service worker')),
+        configurable: true, writable: true,
+      });
+      Object.defineProperty(navigator.serviceWorker, 'addEventListener', {
+        value: () => {}, configurable: true, writable: true,
+      });
+    }
+  } catch (e) {
+    console.warn('Portal R2S — demonstração: não consegui desligar o service worker.');
+  }
+
   /* ---------------------------------------------------------
      O banco, em memória
      --------------------------------------------------------- */
@@ -1496,12 +1515,14 @@ window.R2S = {
     const d = document.createElement('div');
     d.id = 'demopainel';
     d.innerHTML =
-      '<p class="demot">Demonstração — escolha por quem entrar</p>'
+      '<p class="demot">Demonstração</p>'
+      + '<h1 class="demoh">Escolha por quem entrar</h1>'
+      + '<p class="demoi">Cada função enxerga uma parte diferente do sistema.</p>'
       + PESSOAS.map(([login, nome, papel]) =>
         '<button type="button" class="demob" data-login="' + login + '">'
         + '<b>' + nome + '</b><small>' + papel + '</small></button>').join('')
-      + '<p class="demor">Tudo o que você fizer aqui fica só neste computador '
-      + 'e some quando a página for recarregada. A senha de todos é <b>demo</b>.</p>';
+      + '<p class="demor">Nada aqui é real e nada fica gravado: tudo acontece '
+      + 'neste computador e some quando a página for recarregada.</p>';
     caixa.appendChild(d);
 
     d.querySelectorAll('.demob').forEach((b) => {
@@ -1519,19 +1540,30 @@ window.R2S = {
 
   const estilo = document.createElement('style');
   estilo.textContent =
-    '#demopainel{width:100%;margin-top:4px;padding:16px 18px 14px;border-radius:15px;'
-    + 'background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14)}'
-    + '.demot{font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;'
-    + 'color:#F4B400;margin-bottom:11px;text-align:center}'
-    + '.demob{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;'
-    + 'min-height:50px;padding:9px 13px;margin-bottom:7px;border-radius:10px;'
-    + 'border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.05);'
-    + 'color:#fff;text-align:left;font-family:inherit;cursor:pointer}'
-    + '.demob:hover{background:rgba(244,180,0,.16);border-color:rgba(244,180,0,.5)}'
-    + '.demob b{font-size:14.5px;font-weight:700}'
-    + '.demob small{font-size:11.5px;color:#C9CBC7;font-weight:400}'
-    + '.demor{font-size:11.5px;line-height:1.5;color:#9A9C98;margin-top:9px;text-align:center}'
-    + '.demor b{color:#F4B400}'
+    /* Numa demonstração a tela de entrada não serve para nada: quem
+       assiste não tem usuário nem senha. Então ela sai e as três
+       portas viram o cartão principal — cabe na tela sem rolar.   */
+    'body[data-modo="porta"] #formentrar{display:none}'
+    + 'body[data-modo="porta"] .portarodape{margin-top:15px}'
+    + '#demopainel{width:100%;padding:26px 24px 18px;border-radius:15px;'
+    + 'background:var(--pap);box-shadow:0 12px 36px rgba(0,0,0,.32)}'
+    + '.demot{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.14em;'
+    + 'text-transform:uppercase;color:var(--am-t);background:var(--am-s);'
+    + 'padding:4px 11px;border-radius:999px;margin-bottom:11px}'
+    + '.demoh{font-family:var(--fc);font-size:26px;font-weight:700;line-height:1.1;'
+    + 'color:var(--tx);margin-bottom:5px}'
+    + '.demoi{font-size:14px;line-height:1.5;color:var(--tx2);margin-bottom:17px}'
+    + '.demob{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;'
+    + 'min-height:56px;padding:11px 15px;margin-bottom:9px;border-radius:11px;'
+    + 'border:1.5px solid var(--lin);background:var(--sof);'
+    + 'color:var(--tx);text-align:left;font-family:inherit;cursor:pointer;'
+    + 'transition:background .12s,border-color .12s}'
+    + '.demob:hover{background:var(--am-s);border-color:var(--am)}'
+    + '.demob:last-of-type{margin-bottom:0}'
+    + '.demob b{font-size:15.5px;font-weight:700}'
+    + '.demob small{font-size:12.5px;color:var(--tx2);font-weight:400}'
+    + '.demor{font-size:11.5px;line-height:1.5;color:var(--tx3);margin-top:14px;text-align:center}'
+    + '.demor b{color:var(--am-t)}'
     + '#demofaixa{position:fixed;right:14px;bottom:12px;z-index:90;padding:6px 12px;'
     + 'border-radius:999px;background:rgba(244,180,0,.94);color:#292929;font-size:11px;'
     + 'font-weight:700;font-family:Barlow,Arial,sans-serif;letter-spacing:.05em;'
